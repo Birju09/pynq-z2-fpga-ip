@@ -684,9 +684,6 @@ module rtps_tx_engine #(
                                                  ({1'b0, ser_b[11:2]} - 10'd1) : {1'b0, ser_b[11:2]};
                         ltx_fetch_issued      <= 1'b1;
                     end else if (ddr_rd_done_pulse) begin
-                        tx_frag_csum_seed   <= (tx_frag_idx == 16'd0) ?
-                                               csum_add32(ddr_rd_csum_fold, 32'h0001_0000) :
-                                               ddr_rd_csum_fold;
                         tx_frag_ram_rd_addr <= 10'd0;
                         tx_dgram_word_idx   <= 12'd0;
                         tx_beat_idx         <= 12'd0;
@@ -694,8 +691,16 @@ module rtps_tx_engine #(
                         eng_tx_tlast        <= 1'b0;
                         pacing_timer        <= cfg_pacing_timer[15:0];
                         ltx_fetch_issued    <= 1'b0;
-                        state               <= S_TX_FRAG_SEND;
+                        state               <= S_LTX_HDR_WAIT;
                     end
+                end
+
+                // Wait 1 cycle for rtps_ddr_dma_engine RD_DONE to register rd_csum_fold
+                S_LTX_HDR_WAIT: begin
+                    tx_frag_csum_seed <= (tx_frag_idx == 16'd0) ?
+                                         csum_add32(ddr_rd_csum_fold, 32'h0001_0000) :
+                                         ddr_rd_csum_fold;
+                    state             <= S_TX_FRAG_SEND;
                 end
 
                 // -------------------------------------------------------------

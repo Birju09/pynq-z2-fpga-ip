@@ -1,5 +1,6 @@
 build/
 build-armhf/
 build-x86_64/
+build-macos/*
 *.o
 *.a

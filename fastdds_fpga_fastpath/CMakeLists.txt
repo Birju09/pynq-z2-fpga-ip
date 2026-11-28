@@ -103,9 +103,16 @@ if(BUILD_REMOTE_APP)
         Threads::Threads
     )
     target_compile_options(remote_dds_node PRIVATE -O3 -Wall -Wextra $<$<CXX_COMPILER_ID:GNU>:-Wno-psabi>)
-    set_target_properties(remote_dds_node PROPERTIES
-        BUILD_WITH_INSTALL_RPATH TRUE
-        INSTALL_RPATH "$ORIGIN/lib"
-    )
-    target_link_options(remote_dds_node PRIVATE "-Wl,--disable-new-dtags")
+    if(APPLE)
+        set_target_properties(remote_dds_node PROPERTIES
+            BUILD_WITH_INSTALL_RPATH TRUE
+            INSTALL_RPATH "@executable_path/lib"
+        )
+    else()
+        set_target_properties(remote_dds_node PROPERTIES
+            BUILD_WITH_INSTALL_RPATH TRUE
+            INSTALL_RPATH "$ORIGIN/lib"
+        )
+        target_link_options(remote_dds_node PRIVATE "-Wl,--disable-new-dtags")
+    endif()
 endif()

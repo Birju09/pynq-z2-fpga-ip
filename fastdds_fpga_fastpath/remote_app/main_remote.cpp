@@ -454,7 +454,19 @@ private:
                 next_tick.tv_sec++;
                 next_tick.tv_nsec -= 1000000000L;
             }
+#ifdef __APPLE__
+            {
+                struct timespec cur;
+                clock_gettime(CLOCK_MONOTONIC, &cur);
+                long long diff_ns = (static_cast<long long>(next_tick.tv_sec) - cur.tv_sec) * 1000000000LL +
+                                    (static_cast<long long>(next_tick.tv_nsec) - cur.tv_nsec);
+                if (diff_ns > 0) {
+                    std::this_thread::sleep_for(std::chrono::nanoseconds(diff_ns));
+                }
+            }
+#else
             clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_tick, nullptr);
+#endif
 
             struct timespec now;
             clock_gettime(CLOCK_MONOTONIC, &now);
