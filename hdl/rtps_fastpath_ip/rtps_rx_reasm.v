@@ -177,6 +177,7 @@ module rtps_rx_reasm #(
     reg [4:0]  lrx_prod_idx    [0:NUM_ENDPOINTS-1];
     reg [31:0] lrx_stat_done   [0:NUM_ENDPOINTS-1];
     reg [31:0] lrx_stat_drops  [0:NUM_ENDPOINTS-1];
+    reg [NUM_ENDPOINTS-1:0] lrx_drop_vec;
 
     reg [31:0] lrx_meta_bytes  [0:NUM_ENDPOINTS-1][0:15];
     reg [63:0] lrx_meta_seq    [0:NUM_ENDPOINTS-1][0:15];
@@ -214,6 +215,11 @@ module rtps_rx_reasm #(
     reg        ldf_ovf_q, ldf_act_q, ldf_sn_lt_q, ldf_sn_eq_q, ldf_mismatch_q, ldf_prod0_q;
     reg [31:0] ldf_raw_off_q, ldf_samp_q, ldf_rem_q;
     reg        rid_mm_q, wid_mm_q;
+    reg        ldf_bad_q, ldf_hit_q;
+    reg        sh_oct0_q, sh_oct12_q;
+    reg        magic_bad_q, qos_end_q;
+    reg [11:0] qos_adv_q;
+    reg [31:0] ldf_bmap_new_q;
     reg [31:0] ldf_div_den;
     reg [15:0] ldf_div_q;
     reg [4:0]  ldf_div_step;
@@ -524,6 +530,7 @@ module rtps_rx_reasm #(
                 lrx_prod_idx[rst_ep]    <= 5'd0;
                 lrx_stat_done[rst_ep]   <= 32'd0;
                 lrx_stat_drops[rst_ep]  <= 32'd0;
+                lrx_drop_vec[rst_ep]    <= 1'b0;
             end
 
             walk_guid_prefix        <= 96'd0;
@@ -609,8 +616,12 @@ module rtps_rx_reasm #(
             rx_csum_err_pulse <= 1'b0;
             bmap_wr_en        <= 1'b0;
             ddr_wr_req_valid  <= 1'b0;
+            lrx_drop_vec      <= {NUM_ENDPOINTS{1'b0}};
 
             for (rst_ep = 0; rst_ep < NUM_ENDPOINTS; rst_ep = rst_ep + 1) begin
+                if (lrx_drop_vec[rst_ep]) begin
+                    lrx_stat_drops[rst_ep] <= lrx_stat_drops[rst_ep] + 32'd1;
+                end
                 if (large_rx_irq_ack_pulse[rst_ep]) begin
                     large_rx_done_irq_vec[rst_ep] <= 1'b0;
                     large_rx_overflow_vec[rst_ep] <= 1'b0;
@@ -624,7 +635,7 @@ module rtps_rx_reasm #(
                 end else if (lrx_active[rst_ep] && !(rx_state >= R_LDF_SETUP && walk_cam_idx == rst_ep[1:0])) begin
                     if (large_rx_timeout_limit != 32'd0 && lrx_timeout_cnt[rst_ep] >= large_rx_timeout_limit) begin
                         lrx_active[rst_ep]           <= 1'b0;
-                        lrx_stat_drops[rst_ep]       <= lrx_stat_drops[rst_ep] + 32'd1;
+                        lrx_stat_drops[rst_ep]       <= lrx_stat_drops[rst_ep] + 32'd1 + {31'd0, lrx_drop_vec[rst_ep]};
                         large_rx_timeout_vec[rst_ep] <= 1'b1;
                         lrx_timeout_cnt[rst_ep]      <= 32'd0;
                     end else begin
@@ -905,17 +916,14 @@ module rtps_rx_reasm #(
 
                 R_RTPS_HDR_0: begin
                     walker_rd_addr <= 12'd4; // Prime Word 4 (GuidPrefix[95:64])
-                    if (walker_dout != 32'h5254_5053) begin
-                        rx_state <= R_IDLE;
-                    end else begin
-                        rx_state <= R_RTPS_HDR_1;
-                    end
+                    magic_bad_q    <= (walker_dout != 32'h5254_5053);
+                    rx_state       <= R_RTPS_HDR_1;
                 end
 
                 R_RTPS_HDR_1: begin
                     walk_rtps_ver_vendor <= walker_dout;
                     walker_rd_addr       <= 12'd5; // Prime Word 5 (GuidPrefix[63:32])
-                    if (walker_dout[31:24] != 8'h02) begin
+                    if (magic_bad_q || walker_dout[31:24] != 8'h02) begin
                         rx_state <= R_IDLE;
                     end else begin
                         rx_state <= R_RTPS_GUID_0;
@@ -990,56 +998,62 @@ module rtps_rx_reasm #(
                         walk_octets_next      <= submsg_octets;
                         walk_next_submsg_word <= (submsg_octets == 16'd0) ? walk_dgram_words :
                                                  (walk_cur_word + 12'd1 + submsg_octets[13:2]);
-
-                        case (walker_dout[31:24])
-                            8'h09: begin // INFO_TS (0x09)
-                                if (walker_dout[17]) begin
-                                    walk_cur_word  <= walk_cur_word + 12'd1 + submsg_octets[13:2];
-                                    rx_state       <= R_SUBMSG_HDR_WAIT2;
-                                end else begin
-                                    walker_rd_addr <= walk_cur_word + 12'd1;
-                                    rx_state       <= R_INFO_TS_WAIT;
-                                end
-                            end
-                            8'h0E: begin // INFO_DST (0x0E)
-                                if (submsg_octets != 16'd12) begin
-                                    rx_state <= R_IDLE;
-                                end else begin
-                                    walker_rd_addr <= walk_cur_word + 12'd1;
-                                    rx_state       <= R_INFO_DST_WAIT;
-                                end
-                            end
-                            8'h15: begin // DATA (0x15)
-                                df_in_qos      <= 1'b0;
-                                walker_rd_addr <= walk_cur_word + 12'd2;
-                                rx_state       <= R_DATA_HDR_1;
-                            end
-                            8'h16: begin // DATA_FRAG (0x16)
-                                if (walk_from_pkt_ram) begin
-                                    df_in_qos      <= 1'b1;
-                                    walker_rd_addr <= walk_cur_word + 12'd2;
-                                    rx_state       <= R_DF_HDR_1;
-                                end else begin
-                                    stat_skipped_submsg <= stat_skipped_submsg + 32'd1;
-                                    if (submsg_octets == 16'd0) begin
-                                        rx_state <= R_IDLE;
-                                    end else begin
-                                        walk_cur_word  <= walk_cur_word + 12'd1 + submsg_octets[13:2];
-                                        rx_state       <= R_SUBMSG_HDR_WAIT2;
-                                    end
-                                end
-                            end
-                            default: begin
-                                stat_skipped_submsg <= stat_skipped_submsg + 32'd1;
-                                if (submsg_octets == 16'd0) begin
-                                    rx_state <= R_IDLE;
-                                end else begin
-                                    walk_cur_word  <= walk_cur_word + 12'd1 + submsg_octets[13:2];
-                                    rx_state       <= R_SUBMSG_HDR_WAIT2;
-                                end
-                            end
-                        endcase
+                        sh_oct0_q             <= (submsg_octets == 16'd0);
+                        sh_oct12_q            <= (submsg_octets == 16'd12);
+                        rx_state              <= R_SUBMSG_HDR2;
                     end
+                end
+
+                // Decode from registered header fields; walker_rd_addr is unchanged so the RAM output is not needed here
+                R_SUBMSG_HDR2: begin
+                    case (walk_submsg_id)
+                        8'h09: begin // INFO_TS (0x09)
+                            if (walk_submsg_flags[1]) begin
+                                walk_cur_word  <= walk_cur_word + 12'd1 + walk_octets_next[13:2];
+                                rx_state       <= R_SUBMSG_HDR_WAIT2;
+                            end else begin
+                                walker_rd_addr <= walk_cur_word + 12'd1;
+                                rx_state       <= R_INFO_TS_WAIT;
+                            end
+                        end
+                        8'h0E: begin // INFO_DST (0x0E)
+                            if (!sh_oct12_q) begin
+                                rx_state <= R_IDLE;
+                            end else begin
+                                walker_rd_addr <= walk_cur_word + 12'd1;
+                                rx_state       <= R_INFO_DST_WAIT;
+                            end
+                        end
+                        8'h15: begin // DATA (0x15)
+                            df_in_qos      <= 1'b0;
+                            walker_rd_addr <= walk_cur_word + 12'd2;
+                            rx_state       <= R_DATA_HDR_1;
+                        end
+                        8'h16: begin // DATA_FRAG (0x16)
+                            if (walk_from_pkt_ram) begin
+                                df_in_qos      <= 1'b1;
+                                walker_rd_addr <= walk_cur_word + 12'd2;
+                                rx_state       <= R_DF_HDR_1;
+                            end else begin
+                                stat_skipped_submsg <= stat_skipped_submsg + 32'd1;
+                                if (sh_oct0_q) begin
+                                    rx_state <= R_IDLE;
+                                end else begin
+                                    walk_cur_word  <= walk_cur_word + 12'd1 + walk_octets_next[13:2];
+                                    rx_state       <= R_SUBMSG_HDR_WAIT2;
+                                end
+                            end
+                        end
+                        default: begin
+                            stat_skipped_submsg <= stat_skipped_submsg + 32'd1;
+                            if (sh_oct0_q) begin
+                                rx_state <= R_IDLE;
+                            end else begin
+                                walk_cur_word  <= walk_cur_word + 12'd1 + walk_octets_next[13:2];
+                                rx_state       <= R_SUBMSG_HDR_WAIT2;
+                            end
+                        end
+                    endcase
                 end
 
                 R_SUBMSG_HDR_WAIT2: begin
@@ -1512,7 +1526,14 @@ module rtps_rx_reasm #(
 
                 // Walk Inline QoS parameter list until PID_SENTINEL (0x0001)
                 R_SKIP_QOS: begin
-                    if ((walk_submsg_flags[0] ? {walker_dout[23:16], walker_dout[31:24]} : walker_dout[31:16]) == 16'h0001) begin
+                    qos_end_q    <= ((walk_submsg_flags[0] ? {walker_dout[23:16], walker_dout[31:24]} : walker_dout[31:16]) == 16'h0001);
+                    qos_adv_q    <= walk_cur_word + 12'd1 +
+                                    (walk_submsg_flags[0] ? {walker_dout[3:0], walker_dout[15:10]} : walker_dout[13:2]);
+                    rx_state     <= R_SKIP_QOS2;
+                end
+
+                R_SKIP_QOS2: begin
+                    if (qos_end_q) begin
                         if (df_in_qos) begin
                             df_pay_start_word <= walk_cur_word + 12'd1;
                             rx_state          <= R_DF_VALIDATE;
@@ -1525,8 +1546,7 @@ module rtps_rx_reasm #(
                             end
                         end
                     end else begin
-                        walk_cur_word  <= walk_cur_word + 12'd1 +
-                                          (walk_submsg_flags[0] ? {walker_dout[3:0], walker_dout[15:10]} : walker_dout[13:2]);
+                        walk_cur_word  <= qos_adv_q;
                         rx_state       <= R_SKIP_QOS_WAIT2;
                     end
                 end
@@ -1550,7 +1570,7 @@ module rtps_rx_reasm #(
 
                 R_LDF_SETUP2: begin
                     if (ldf_ovf_q) begin
-                        lrx_stat_drops[walk_cam_idx]        <= lrx_stat_drops[walk_cam_idx] + 32'd1;
+                        lrx_drop_vec[walk_cam_idx]          <= 1'b1;
                         large_rx_overflow_vec[walk_cam_idx] <= 1'b1;
                         rx_state                            <= R_IDLE;
                     end else if (ldf_act_q && ldf_sn_lt_q) begin
@@ -1558,7 +1578,7 @@ module rtps_rx_reasm #(
                         rx_state         <= R_IDLE;
                     end else if (ldf_act_q && ldf_sn_eq_q) begin
                         if (ldf_mismatch_q) begin
-                            lrx_stat_drops[walk_cam_idx] <= lrx_stat_drops[walk_cam_idx] + 32'd1;
+                            lrx_drop_vec[walk_cam_idx]   <= 1'b1;
                             rx_state                     <= R_IDLE;
                         end else begin
                             rx_state <= R_LDF_BMAP_CHK;
@@ -1567,7 +1587,7 @@ module rtps_rx_reasm #(
                         // New sample or newer writerSN preempting incomplete older sample
                         if (ldf_act_q) begin
                             stat_seq_gaps                <= stat_seq_gaps + 32'd1;
-                            lrx_stat_drops[walk_cam_idx] <= lrx_stat_drops[walk_cam_idx] + 32'd1;
+                            lrx_drop_vec[walk_cam_idx]   <= 1'b1;
                         end
                         if (ldf_prod0_q)
                             lrx_slot_base[walk_cam_idx] <= rx_ring_base_ep[walk_cam_idx];
@@ -1598,7 +1618,7 @@ module rtps_rx_reasm #(
                         final_q = ldf_div_q | ((ldf_div_num >= ldf_div_den) ? 16'd1 : 16'd0);
                         if (final_q == 16'd0 || final_q > 16'd32768) begin
                             lrx_active[walk_cam_idx]     <= 1'b0;
-                            lrx_stat_drops[walk_cam_idx] <= lrx_stat_drops[walk_cam_idx] + 32'd1;
+                            lrx_drop_vec[walk_cam_idx]   <= 1'b1;
                             rx_state                     <= R_IDLE;
                         end else begin
                             lrx_exp_frags[walk_cam_idx] <= final_q;
@@ -1649,17 +1669,26 @@ module rtps_rx_reasm #(
                 R_LDF_BMAP_WAIT: begin
                     if (!ldf_bmap_rd_ready) begin
                         ldf_bmap_rd_ready <= 1'b1;
-                    end else if (ldf_frag_bytes == 12'd0 ||
-                        (ldf_ddr_off + {20'd0, ldf_frag_bytes}) > rx_ring_slot_size_ep[walk_cam_idx]) begin
-                        lrx_stat_drops[walk_cam_idx] <= lrx_stat_drops[walk_cam_idx] + 32'd1;
+                        ldf_bad_q         <= (ldf_frag_bytes == 12'd0) ||
+                                             ((ldf_ddr_off + {20'd0, ldf_frag_bytes}) > rx_ring_slot_size_ep[walk_cam_idx]);
+                    end else begin
+                        ldf_hit_q      <= ((bmap_a_dout & ldf_bit_mask) != 32'd0);
+                        ldf_bmap_new_q <= bmap_a_dout | ldf_bit_mask;
+                        rx_state       <= R_LDF_BMAP_DEC;
+                    end
+                end
+
+                R_LDF_BMAP_DEC: begin
+                    if (ldf_bad_q) begin
+                        lrx_drop_vec[walk_cam_idx]   <= 1'b1;
                         rx_state                     <= R_IDLE;
-                    end else if ((bmap_a_dout & ldf_bit_mask) != 32'd0) begin
+                    end else if (ldf_hit_q) begin
                         stat_stale_drops <= stat_stale_drops + 32'd1;
                         rx_state         <= R_IDLE;
                     end else begin
                         bmap_wr_en           <= 1'b1;
                         bmap_a_addr          <= {walk_cam_idx, ldf_frag_idx[14:5]};
-                        bmap_wr_data         <= bmap_a_dout | ldf_bit_mask;
+                        bmap_wr_data         <= ldf_bmap_new_q;
                         ddr_wr_req_valid     <= 1'b1;
                         ddr_wr_req_addr      <= lrx_slot_base[walk_cam_idx] + ldf_ddr_off;
                         ddr_wr_req_words     <= ldf_frag_bytes[11:2];
@@ -1673,7 +1702,7 @@ module rtps_rx_reasm #(
                     if (ddr_wr_done_pulse) begin
                         lrx_timeout_cnt[walk_cam_idx] <= 32'd0;
                         if (ddr_wr_resp_err) begin
-                            lrx_stat_drops[walk_cam_idx] <= lrx_stat_drops[walk_cam_idx] + 32'd1;
+                            lrx_drop_vec[walk_cam_idx]   <= 1'b1;
                             rx_state                     <= R_IDLE;
                         end else if (lrx_got_frags[walk_cam_idx] + 16'd1 >= lrx_exp_frags[walk_cam_idx]) begin
                             rx_state <= R_LDF_COMMIT;

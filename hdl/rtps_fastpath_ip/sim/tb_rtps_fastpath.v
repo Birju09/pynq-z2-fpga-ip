@@ -402,10 +402,12 @@ module tb_rtps_fastpath;
             s_axi_araddr  <= byte_addr;
             s_axi_arvalid <= 1'b1;
             s_axi_rready  <= 1'b1;
-            wait (s_axi_arready && s_axi_rvalid);
-            data = s_axi_rdata;
+            wait (s_axi_arready);
             @(posedge clk);
             s_axi_arvalid <= 1'b0;
+            wait (s_axi_rvalid);
+            data = s_axi_rdata;
+            @(posedge clk);
             s_axi_rready  <= 1'b0;
         end
     endtask
@@ -581,7 +583,7 @@ module tb_rtps_fastpath;
 
         // Acknowledge Level-High RX IRQ
         axi_write(10'h004, 32'h0000_0008);
-        @(posedge clk);
+        repeat (3) @(posedge clk);
         if (ip_done_irq !== 1'b0) begin
             $display("[-] FAIL: ip_done_irq did not clear after ACK!");
             errors = errors + 1;

@@ -254,8 +254,18 @@ module rtps_csr_edt #(
     wire w_active    = w_hold_valid  || (s_axi_wvalid  && s_axi_wready);
     wire reg_wr_fire = aw_active && w_active && !s_axi_bvalid;
 
-    wire [CFG_ADDR_WIDTH-1:0] cur_wr_addr = aw_hold_valid ? aw_hold_addr : s_axi_awaddr[CFG_ADDR_WIDTH+1:2];
-    wire [DATA_WIDTH-1:0]     cur_wr_data = w_hold_valid  ? w_hold_data  : s_axi_wdata;
+    wire [CFG_ADDR_WIDTH-1:0] live_wr_addr = aw_hold_valid ? aw_hold_addr : s_axi_awaddr[CFG_ADDR_WIDTH+1:2];
+    wire [DATA_WIDTH-1:0]     live_wr_data = w_hold_valid  ? w_hold_data  : s_axi_wdata;
+
+    // Writes are decoded one cycle after the AXI handshake to keep the interconnect off the register-file enables
+    reg                       wr_commit_valid;
+    reg [CFG_ADDR_WIDTH-1:0]  cur_wr_addr;
+    reg [DATA_WIDTH-1:0]      cur_wr_data;
+    always @(posedge clk) begin
+        wr_commit_valid <= rst_n_local && reg_wr_fire;
+        cur_wr_addr     <= live_wr_addr;
+        cur_wr_data     <= live_wr_data;
+    end
 
     integer ep_i, w_i;
     always @(posedge clk) begin
@@ -413,7 +423,9 @@ module rtps_csr_edt #(
                 w_hold_valid  <= 1'b0;
                 s_axi_awready <= 1'b0;
                 s_axi_wready  <= 1'b0;
+            end
 
+            if (wr_commit_valid) begin
                 if (cur_wr_addr >= 10'h020 && cur_wr_addr < 10'h040) begin
                     shadow_wr_edt[(cur_wr_addr - 10'h020) >> 3][(cur_wr_addr - 10'h020) & 3'd7] <= cur_wr_data;
                 end else if (cur_wr_addr >= 10'h040 && cur_wr_addr < 10'h060) begin
@@ -599,16 +611,27 @@ module rtps_csr_edt #(
     // -------------------------------------------------------------------------
     // AXI4-Lite Slave Read Channel
     // -------------------------------------------------------------------------
-    wire [CFG_ADDR_WIDTH-1:0] rd_word_idx = s_axi_araddr[CFG_ADDR_WIDTH+1:2];
+    reg [CFG_ADDR_WIDTH-1:0] rd_word_idx;
+    reg                      rd_pending;
 
     always @(posedge clk) begin
         if (!rst_n_local) begin
             s_axi_arready <= 1'b0;
             s_axi_rvalid  <= 1'b0;
             s_axi_rdata   <= 32'd0;
+            rd_pending    <= 1'b0;
         end else begin
-            if (!s_axi_arready && s_axi_arvalid && !s_axi_rvalid) begin
+            // Address is registered first so the interconnect FIFO is not in the read-mux path
+            if (!s_axi_arready && s_axi_arvalid && !s_axi_rvalid && !rd_pending) begin
                 s_axi_arready <= 1'b1;
+                rd_pending    <= 1'b1;
+                rd_word_idx   <= s_axi_araddr[CFG_ADDR_WIDTH+1:2];
+            end else begin
+                s_axi_arready <= 1'b0;
+            end
+
+            if (rd_pending) begin
+                rd_pending    <= 1'b0;
                 s_axi_rvalid  <= 1'b1;
 
                 if (rd_word_idx >= 10'h020 && rd_word_idx < 10'h040) begin
@@ -727,8 +750,6 @@ module rtps_csr_edt #(
                         default:                     s_axi_rdata <= 32'd0;
                     endcase
                 end
-            end else begin
-                s_axi_arready <= 1'b0;
             end
 
             if (s_axi_rvalid && s_axi_rready) begin

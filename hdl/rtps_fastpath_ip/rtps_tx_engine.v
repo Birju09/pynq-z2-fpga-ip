@@ -560,8 +560,11 @@ module rtps_tx_engine #(
                 // -------------------------------------------------------------
                 S_IDLE: begin
                     ip_done_irq     <= 1'b0;
-                    eng_tx_tvalid   <= 1'b0;
-                    eng_tx_tlast    <= 1'b0;
+                    // The last beat of a large sample reaches S_IDLE still pending; drop it only after it is accepted.
+                    if (eng_tx_tvalid && eng_tx_tready) begin
+                        eng_tx_tvalid <= 1'b0;
+                        eng_tx_tlast  <= 1'b0;
+                    end
                     cur_is_large_tx <= 1'b0;
 
                     if (small_tx_pending && !mode_sub_only) begin

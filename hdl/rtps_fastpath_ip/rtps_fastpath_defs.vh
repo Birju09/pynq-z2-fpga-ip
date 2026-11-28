@@ -149,4 +149,7 @@ localparam [5:0]
     R_LDF_COMMIT       = 6'd54,
     R_LDF_SETUP2       = 6'd55,
     R_LDF_BMAP_CHK2    = 6'd56,
-    R_LDF_BMAP_CHK3    = 6'd57;
+    R_LDF_BMAP_CHK3    = 6'd57,
+    R_LDF_BMAP_DEC     = 6'd58,
+    R_SUBMSG_HDR2      = 6'd59,
+    R_SKIP_QOS2        = 6'd60;

@@ -85,26 +85,27 @@ module rtps_tx_csum_pipe (
          {8'd0, 16'h0001});
 
     // Stage 3a: terms that do not depend on tree_1, summed in parallel with stage 2
-    reg [23:0] ucs_pre;
-    wire [23:0] ucs_pre_sum = {8'd0, 16'h0901} + {8'd0, 16'h0800} +
-                              {8'd0, latched_tx_ts[39:32], latched_tx_ts[47:40]} +
-                              {8'd0, latched_tx_ts[55:48], latched_tx_ts[63:56]} +
-                              {8'd0, latched_tx_ts[7:0],   latched_tx_ts[15:8]}  +
-                              {8'd0, latched_tx_ts[23:16], latched_tx_ts[31:24]} +
-                              {8'd0, wr0_reader_id[31:16]} + {8'd0, wr0_reader_id[15:0]} +
-                              {8'd0, wr0_writer_id[31:16]} + {8'd0, wr0_writer_id[15:0]} +
-                              {8'd0, cur_tx_seq[39:32], cur_tx_seq[47:40]} +
-                              {8'd0, cur_tx_seq[55:48], cur_tx_seq[63:56]} +
-                              {8'd0, cur_tx_seq[7:0],   cur_tx_seq[15:8]}  +
-                              {8'd0, cur_tx_seq[23:16], cur_tx_seq[31:24]} +
-                              ucs_submsg_r;
+    reg [23:0] ucs_pre_a, ucs_pre_b;
+    wire [23:0] ucs_pre_a_sum = {8'd0, 16'h0901} + {8'd0, 16'h0800} +
+                                {8'd0, latched_tx_ts[39:32], latched_tx_ts[47:40]} +
+                                {8'd0, latched_tx_ts[55:48], latched_tx_ts[63:56]} +
+                                {8'd0, latched_tx_ts[7:0],   latched_tx_ts[15:8]}  +
+                                {8'd0, latched_tx_ts[23:16], latched_tx_ts[31:24]} +
+                                {8'd0, wr0_reader_id[31:16]} + {8'd0, wr0_reader_id[15:0]} +
+                                {8'd0, wr0_writer_id[31:16]} + {8'd0, wr0_writer_id[15:0]};
+    wire [23:0] ucs_pre_b_sum = {8'd0, cur_tx_seq[39:32], cur_tx_seq[47:40]} +
+                                {8'd0, cur_tx_seq[55:48], cur_tx_seq[63:56]} +
+                                {8'd0, cur_tx_seq[7:0],   cur_tx_seq[15:8]}  +
+                                {8'd0, cur_tx_seq[23:16], cur_tx_seq[31:24]} +
+                                ucs_submsg_r;
     always @(posedge clk) begin
         ucs_submsg_r <= ucs_submsg_sum;
-        ucs_pre      <= ucs_pre_sum;
+        ucs_pre_a    <= ucs_pre_a_sum;
+        ucs_pre_b    <= ucs_pre_b_sum;
     end
 
     // Stage 3: combine tree_1 with the pre-summed terms
-    wire [23:0] ucs_stg2_sum = ucs_tree_1 + ucs_pre;
+    wire [23:0] ucs_stg2_sum = ucs_tree_1 + ucs_pre_a + ucs_pre_b;
 
     // Final Stage 4: 1's complement carry-fold of the 24-bit binary sum into 16 bits
     wire [19:0] ucs_fold_tmp1 = {4'd0, ucs_tree_2[15:0]} + {12'd0, ucs_tree_2[23:16]};
