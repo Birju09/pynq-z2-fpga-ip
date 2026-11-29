@@ -43,6 +43,8 @@
 #include <fastdds/dds/subscriber/DataReader.hpp>
 #include <fastdds/dds/subscriber/DataReaderListener.hpp>
 #include <fastdds/dds/subscriber/Subscriber.hpp>
+
+#include "FpgaPlTransport.hpp"
 #include <fastdds/dds/topic/Topic.hpp>
 #include <fastdds/dds/topic/TypeSupport.hpp>
 
@@ -412,6 +414,13 @@ private:
                 udp_transport->maxMessageSize = config_.max_message_size;
             }
             pqos.transport().user_transports.push_back(udp_transport);
+
+            auto pl_transport = std::make_shared<FpgaPlTransportDescriptor>(
+                config_.pl_ip, config_.pl_rx_port,
+                (config_.max_message_size >= 100 && config_.max_message_size <= 65500U)
+                    ? config_.max_message_size
+                    : 1468U);
+            pqos.transport().user_transports.push_back(pl_transport);
         }
 
         // Optional: Add unicast SPDP peer locator (useful when multicast is filtered)
@@ -489,17 +498,16 @@ private:
         DataReaderQos rqos = DATAREADER_QOS_DEFAULT;
         rqos.reliability().kind = BEST_EFFORT_RELIABILITY_QOS;
 
-        // Remote writers send data to the PL RMII address (external_unicast_locators), not PS eth0.
+        // Remote writers send data directly to the PL RMII address via FpgaPlTransport, not PS eth0.
         {
-            eprosima::fastdds::rtps::LocatorWithMask rx_loc;
-            rx_loc.kind    = 1; // LOCATOR_KIND_UDPv4
+            eprosima::fastdds::rtps::Locator_t rx_loc;
+            rx_loc.kind    = LOCATOR_KIND_UDPv4;
             rx_loc.port    = config_.pl_rx_port;
             rx_loc.address[12] = static_cast<uint8_t>((config_.pl_ip >> 24) & 0xFF);
             rx_loc.address[13] = static_cast<uint8_t>((config_.pl_ip >> 16) & 0xFF);
             rx_loc.address[14] = static_cast<uint8_t>((config_.pl_ip >> 8) & 0xFF);
             rx_loc.address[15] = static_cast<uint8_t>(config_.pl_ip & 0xFF);
-            rx_loc.mask(24);
-            rqos.endpoint().external_unicast_locators[1][0].push_back(rx_loc);
+            rqos.endpoint().unicast_locator_list.push_back(rx_loc);
         }
 
         reader_ = subscriber_->create_datareader(topic_, rqos);
