@@ -117,7 +117,7 @@ module icmp_engine #(
     // Running 1's-complement sum of incoming 20B IPv4 header
     reg [19:0] rx_ip_csum_acc;
     wire [19:0] rx_ip_csum_beat8 = rx_ip_csum_acc + {4'd0, s_axis_rx_tdata[31:16]};
-    wire [16:0] rx_ip_fold1      = {1'b0, rx_ip_csum_beat8[15:0]} + {13'd0, rx_ip_csum_beat8[19:16]};
+    wire [16:0] rx_ip_fold1      = {1'b0, rx_ip_csum_acc[15:0]} + {13'd0, rx_ip_csum_acc[19:16]};
     wire [15:0] rx_ip_fold2      = rx_ip_fold1[15:0] + {15'd0, rx_ip_fold1[16]};
 
     // Reply Checksum Pipeline Registers (S_PREP_CSUM)
@@ -263,13 +263,14 @@ module icmp_engine #(
                                 rx_icmp_type    <= s_axis_rx_tdata[15:8];
                                 rx_icmp_code    <= s_axis_rx_tdata[7:0];
                                 rx_dst_ip_match <= beat8_ip_ok;
-                                // Verify IPv4 header checksum (1's-complement sum must equal 0xFFFF)
-                                if (rx_ip_fold2 != 16'hFFFF) begin
-                                    rx_valid_ipv4_icmp <= 1'b0;
-                                end
+                                rx_ip_csum_acc  <= rx_ip_csum_beat8;
                             end
 
                             7'd9: begin
+                                // Header checksum (1's-complement sum must equal 0xFFFF) is checked one beat late
+                                if (rx_ip_fold2 != 16'hFFFF) begin
+                                    rx_valid_ipv4_icmp <= 1'b0;
+                                end
                                 rx_icmp_csum <= s_axis_rx_tdata[31:16];
                                 rx_icmp_id   <= s_axis_rx_tdata[15:0];
                             end
@@ -307,7 +308,8 @@ module icmp_engine #(
                             rx_beat            <= 7'd0;
                             rx_last_beat_saved <= rx_beat[5:0];
 
-                            if (rx_valid_ipv4_icmp && rx_dst_ip_match) begin
+                            if (rx_valid_ipv4_icmp && rx_dst_ip_match &&
+                                !(rx_beat == 7'd9 && rx_ip_fold2 != 16'hFFFF)) begin
                                 // Passive MAC learning on valid unicast ICMP from remote peer
                                 if (remote_client_ip == 32'd0 || rx_src_ip == remote_client_ip) begin
                                     learn_mac_stb      <= 1'b1;
