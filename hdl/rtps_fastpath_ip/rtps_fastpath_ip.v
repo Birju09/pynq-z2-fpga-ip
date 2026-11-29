@@ -167,19 +167,33 @@ module rtps_fastpath_ip #(
     // =========================================================================
     // Inter-Module Control, Telemetry, and Stream Wires
     // =========================================================================
+    // Global control CSR (enable, emulation mode, pub/sub mode, watchdog enable, etc.)
     wire [31:0] ctrl_reg;
+    // Expected CRC-32 value for DMA0 MM2S ingress validation
     wire [31:0] expected_crc;
+    // Inter-fragment pacing timer limit (in clock cycles) for RMII/wire backpressure
     wire [31:0] cfg_pacing_timer;
+    // Configured small-sample payload size in 32-bit words
     wire [31:0] cfg_payload_words;
+    // Configured maximum fragment payload size in bytes
     wire [31:0] cfg_frag_size;
+    // Timeout limit (in clock cycles) waiting for RX feedback sample
     wire [31:0] rx_timeout_limit;
+    // 96-bit local RTPS GUID prefix
     wire [95:0] local_guid_prefix;
+    // 32-bit local IPv4 source address
     wire [31:0] local_src_ip;
+    // 48-bit local Ethernet MAC address
     wire [47:0] local_mac;
+    // 16-bit RTPS vendor ID
     wire [15:0] local_vendor_id;
+    // 64-bit timestamp offset applied to RTPS INFO_TS submessages
     wire [63:0] ts_offset;
+    // Fault-injection control CSR for testing CRC/checksum/drop error paths
     wire [31:0] fault_inject_reg;
+    // Current 64-bit hardware time in nanoseconds (internal counter or ext_timestamp_ns)
     wire [63:0] active_time_ns;
+    // Registered lifecycle/watchdog health flag gating TX operations
     wire        lifecycle_ok_q;
 
     wire        status_write_pulse;
@@ -200,28 +214,46 @@ module rtps_fastpath_ip #(
     wire [NUM_ENDPOINTS*7*32-1:0] rd_edt_flat;
 
     // Adaptive Large-Payload DDR Ring & AXI4 Master Interconnect Wires
+    // Selects writer endpoint (0..3) for small BRAM-based TX
     wire [1:0]                    tx_active_writer;
     wire [31:0]                   large_rx_timeout_limit;
     wire [11:0]                   bmap_rd_ctrl;
     wire [31:0]                   bmap_rd_data;
 
+    // Per-endpoint 32-bit DDR base physical address for TX ring buffer
     wire [NUM_ENDPOINTS*32-1:0]   tx_ring_base_flat;
+    // Per-endpoint byte size of each slot in the TX ring
     wire [NUM_ENDPOINTS*32-1:0]   tx_ring_slot_size_flat;
+    // Per-endpoint TX ring configuration (depth, enable, options)
     wire [NUM_ENDPOINTS*32-1:0]   tx_ring_cfg_flat;
+    // Per-endpoint payload byte length of submitted TX sample
     wire [NUM_ENDPOINTS*32-1:0]   tx_ring_submit_len_flat;
+    // Per-endpoint 5-bit producer index written by PS when new TX slots are ready
     wire [NUM_ENDPOINTS*5-1:0]    tx_ring_prod_idx_flat;
+    // Per-endpoint 1-cycle doorbell pulse notifying TX engine of new DDR slot
     wire [NUM_ENDPOINTS-1:0]      tx_ring_doorbell_pulse;
+    // Per-endpoint 1-cycle pulse resetting TX ring state
     wire [NUM_ENDPOINTS-1:0]      tx_ring_reset_pulse;
+    // Per-endpoint 5-bit consumer index updated by PL as TX slots are transmitted
     wire [NUM_ENDPOINTS*5-1:0]    tx_ring_cons_idx_flat;
+    // Per-endpoint completion/status word reported back to CSRs
     wire [NUM_ENDPOINTS*32-1:0]   tx_ring_stat_done_flat;
 
+    // Per-endpoint 32-bit DDR base physical address for RX ring buffer
     wire [NUM_ENDPOINTS*32-1:0]   rx_ring_base_flat;
+    // Per-endpoint byte size of each slot in the RX ring
     wire [NUM_ENDPOINTS*32-1:0]   rx_ring_slot_size_flat;
+    // Per-endpoint RX ring configuration (depth, enable, options)
     wire [NUM_ENDPOINTS*32-1:0]   rx_ring_cfg_flat;
+    // Per-endpoint 5-bit consumer index updated by PS after reading RX slots
     wire [NUM_ENDPOINTS*5-1:0]    rx_ring_cons_idx_flat;
+    // Per-endpoint 1-cycle pulse resetting RX ring state
     wire [NUM_ENDPOINTS-1:0]      rx_ring_reset_pulse;
+    // Per-endpoint 5-bit producer index updated by PL as RX samples are written to DDR
     wire [NUM_ENDPOINTS*5-1:0]    rx_ring_prod_idx_flat;
+    // Per-endpoint byte count of completed reassembled RX sample
     wire [NUM_ENDPOINTS*32-1:0]   rx_ring_comp_bytes_flat;
+    // Per-endpoint 64-bit RTPS sequence number of completed RX sample
     wire [NUM_ENDPOINTS*64-1:0]   rx_ring_comp_seq_flat;
     wire [NUM_ENDPOINTS*64-1:0]   rx_ring_comp_ts_flat;
     wire [NUM_ENDPOINTS*32-1:0]   rx_ring_comp_src_ip_flat;
@@ -229,30 +261,53 @@ module rtps_fastpath_ip #(
     wire [NUM_ENDPOINTS*32-1:0]   rx_ring_stat_done_flat;
     wire [NUM_ENDPOINTS*32-1:0]   rx_ring_stat_drops_flat;
 
+    // Per-endpoint level-high IRQ asserted on large-TX completion
     wire [NUM_ENDPOINTS-1:0]      large_tx_done_irq_vec;
+    // Per-endpoint level-high IRQ asserted on large-RX reassembly completion
     wire [NUM_ENDPOINTS-1:0]      large_rx_done_irq_vec;
+    // Per-endpoint sticky flag asserted when RX ring is full (prod_idx catches cons_idx)
     wire [NUM_ENDPOINTS-1:0]      large_rx_overflow_vec;
+    // Per-endpoint sticky flag asserted when large-RX reassembly times out
     wire [NUM_ENDPOINTS-1:0]      large_rx_timeout_vec;
+    // Per-endpoint 1-cycle pulse from PS/ISR clearing large_tx_done_irq_vec
     wire [NUM_ENDPOINTS-1:0]      large_tx_irq_ack_pulse;
+    // Per-endpoint 1-cycle pulse from PS/ISR clearing large_rx_done_irq_vec
     wire [NUM_ENDPOINTS-1:0]      large_rx_irq_ack_pulse;
 
+    // 1-cycle request pulse from TX engine to start an AXI4 DDR read burst
     wire                          ddr_rd_req_valid;
+    // 32-bit DDR physical byte address for the read request
     wire [31:0]                   ddr_rd_req_addr;
+    // Number of 32-bit words to read from DDR
     wire [9:0]                    ddr_rd_req_words;
+    // Asserted when ddr_rd_data_word holds a valid 32-bit word from DDR
     wire                          ddr_rd_data_valid;
+    // 32-bit data word streamed from DDR read engine to TX engine
     wire [31:0]                   ddr_rd_data_word;
+    // 0-based word index within the current DDR read transfer
     wire [9:0]                    ddr_rd_data_idx;
+    // 1-cycle pulse asserted when the DDR read transfer completes
     wire                          ddr_rd_done_pulse;
+    // 16-bit folded 1's-complement checksum accumulated over the DDR read words
     wire [15:0]                   ddr_rd_csum_fold;
+    // Asserted if the AXI4 read response returned an error (SLVERR/DECERR)
     wire                          ddr_rd_resp_err;
 
+    // 1-cycle request pulse from RX reassembly engine to start an AXI4 DDR write burst
     wire                          ddr_wr_req_valid;
+    // 32-bit DDR physical byte address for the write request
     wire [31:0]                   ddr_wr_req_addr;
+    // Number of 32-bit words to write to DDR
     wire [9:0]                    ddr_wr_req_words;
+    // Starting word offset in rx_pkt_ram for the DDR write burst
     wire [8:0]                    ddr_wr_pkt_base_word;
+    // Read address driven by DDR DMA engine into rx_pkt_ram
     wire [8:0]                    ddr_wr_pkt_rd_addr;
+    // 32-bit word read from rx_pkt_ram to be written to DDR
     wire [31:0]                   ddr_wr_pkt_rd_data;
+    // 1-cycle pulse asserted when the DDR write transfer completes
     wire                          ddr_wr_done_pulse;
+    // Asserted if the AXI4 write response returned an error (SLVERR/DECERR)
     wire                          ddr_wr_resp_err;
 
     wire [3:0]                    state;

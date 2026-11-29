@@ -22,7 +22,8 @@
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Birju Vachhani");
 MODULE_DESCRIPTION(
-    "Hybrid PS+PL EtherCAT Cyclic Master & Zero-Copy AXI DMA Driver for PYNQ-Z2");
+    "Hybrid PS+PL EtherCAT Cyclic Master & Zero-Copy AXI DMA Driver for "
+    "PYNQ-Z2");
 MODULE_VERSION("4.0");
 
 struct axi_dma_dev {
@@ -83,7 +84,8 @@ static inline u32 dma_read(struct axi_dma_dev* dev, u32 offset) {
     return ioread32(dev->regs + offset);
 }
 
-/* Fast 32-bit Additive Checksum for strictly DMA ingress validation (Option 1) */
+/* Fast 32-bit Additive Checksum for strictly DMA ingress validation (Option 1)
+ */
 static u32 calc_crc32(const u32* data, size_t num_words) {
     u32 sum = 0;
     size_t i;
@@ -175,8 +177,10 @@ static irqreturn_t axi_dma_isr(int irq, void* dev_id) {
             if (ip_status & BRAM_IP_STATUS_CRC_ERR) {
                 u32 calc_crc = ioread32(dev->ip_regs + BRAM_IP_CRC_OFFSET);
                 dev->crc_err = 1;
-                pr_err("axi_dma: IP CRC/FCS mismatch! Calc CRC: 0x%08x, Status: 0x%08x\n",
-                       calc_crc, ip_status);
+                pr_err(
+                    "axi_dma: IP CRC/FCS mismatch! Calc CRC: 0x%08x, Status: "
+                    "0x%08x\n",
+                    calc_crc, ip_status);
                 iowrite32(0, dev->ip_regs + BRAM_IP_TRIGGER_OFFSET);
             } else {
                 dev->crc_err = 0;
@@ -251,18 +255,24 @@ static long axi_dma_unlocked_ioctl(struct file* file, unsigned int cmd,
         case AXI_DMA_IOC_CONFIG_ECAT:
             if (copy_from_user(&cfg, (void __user*)arg, sizeof(cfg)))
                 return -EFAULT;
-            if (cfg.num_descriptors == 0 || cfg.num_descriptors > ECAT_MAX_DESCRIPTORS)
+            if (cfg.num_descriptors == 0 ||
+                cfg.num_descriptors > ECAT_MAX_DESCRIPTORS)
                 return -EINVAL;
-            if (cfg.total_pdo_words == 0 || cfg.total_pdo_words > BRAM_IP_MAX_WORDS)
+            if (cfg.total_pdo_words == 0 ||
+                cfg.total_pdo_words > BRAM_IP_MAX_WORDS)
                 return -EINVAL;
 
             /* Program global Master CSRs */
             iowrite32(0x10 | (cfg.num_descriptors & 0x0F),
                       dev->ip_regs + BRAM_IP_CTRL_OFFSET);
-            iowrite32(cfg.wire_timer_ticks, dev->ip_regs + BRAM_IP_TIMER_OFFSET);
-            iowrite32(cfg.total_pdo_words, dev->ip_regs + BRAM_IP_PAYLOAD_LEN_OFFSET);
-            iowrite32(cfg.slave_mask_lo, dev->ip_regs + ECAT_IP_SLAVE_MASK_LO_OFFSET);
-            iowrite32(cfg.slave_mask_hi, dev->ip_regs + ECAT_IP_SLAVE_MASK_HI_OFFSET);
+            iowrite32(cfg.wire_timer_ticks,
+                      dev->ip_regs + BRAM_IP_TIMER_OFFSET);
+            iowrite32(cfg.total_pdo_words,
+                      dev->ip_regs + BRAM_IP_PAYLOAD_LEN_OFFSET);
+            iowrite32(cfg.slave_mask_lo,
+                      dev->ip_regs + ECAT_IP_SLAVE_MASK_LO_OFFSET);
+            iowrite32(cfg.slave_mask_hi,
+                      dev->ip_regs + ECAT_IP_SLAVE_MASK_HI_OFFSET);
 
             /* Program Datagram Descriptor Table [0 .. num_descriptors-1] */
             for (i = 0; i < (int)cfg.num_descriptors; i++) {
@@ -274,25 +284,29 @@ static long axi_dma_unlocked_ioctl(struct file* file, unsigned int cmd,
 
                 iowrite32(cfg.descs[i].logical_addr,
                           dev->ip_regs + ECAT_DESC_LOGICAL_ADDR(i));
-                iowrite32(ctrl_word,
-                          dev->ip_regs + ECAT_DESC_CTRL(i));
-                iowrite32(pdi_wkc_word,
-                          dev->ip_regs + ECAT_DESC_PDI_WKC(i));
+                iowrite32(ctrl_word, dev->ip_regs + ECAT_DESC_CTRL(i));
+                iowrite32(pdi_wkc_word, dev->ip_regs + ECAT_DESC_PDI_WKC(i));
             }
             return 0;
 
         case AXI_DMA_IOC_GET_ECAT_DIAG:
             memset(&diag, 0, sizeof(diag));
-            diag.status_reg = dev->last_ip_status ? dev->last_ip_status :
-                              ioread32(dev->ip_regs + BRAM_IP_STATUS_OFFSET);
-            diag.last_cycle_ticks = ioread32(dev->ip_regs + ECAT_IP_CYCLE_TICKS_OFFSET);
-            diag.total_actual_wkc = (u16)(diag.status_reg >> ECAT_IP_STATUS_WKC_SHIFT);
-            diag.completed_frames = (u8)((diag.status_reg & ECAT_IP_STATUS_FRAMES_MASK) >>
-                                         ECAT_IP_STATUS_FRAMES_SHIFT);
+            diag.status_reg =
+                dev->last_ip_status
+                    ? dev->last_ip_status
+                    : ioread32(dev->ip_regs + BRAM_IP_STATUS_OFFSET);
+            diag.last_cycle_ticks =
+                ioread32(dev->ip_regs + ECAT_IP_CYCLE_TICKS_OFFSET);
+            diag.total_actual_wkc =
+                (u16)(diag.status_reg >> ECAT_IP_STATUS_WKC_SHIFT);
+            diag.completed_frames =
+                (u8)((diag.status_reg & ECAT_IP_STATUS_FRAMES_MASK) >>
+                     ECAT_IP_STATUS_FRAMES_SHIFT);
             diag.wkc_err = (diag.status_reg & ECAT_IP_STATUS_WKC_ERR) ? 1 : 0;
             diag.crc_err = (diag.status_reg & BRAM_IP_STATUS_CRC_ERR) ? 1 : 0;
             for (i = 0; i < ECAT_MAX_DESCRIPTORS; i++) {
-                diag.desc_status[i] = ioread32(dev->ip_regs + ECAT_DESC_STATUS(i));
+                diag.desc_status[i] =
+                    ioread32(dev->ip_regs + ECAT_DESC_STATUS(i));
             }
             if (copy_to_user((void __user*)arg, &diag, sizeof(diag)))
                 return -EFAULT;
@@ -326,7 +340,8 @@ static int axi_dma_release(struct inode* inode, struct file* file) {
     return 0;
 }
 
-/* S2MM transfer (Receive updated RxPDO Process Data Image from BRAM over AXI-Stream) */
+/* S2MM transfer (Receive updated RxPDO Process Data Image from BRAM over
+ * AXI-Stream) */
 static ssize_t axi_dma_read(struct file* file, char __user* buf, size_t count,
                             loff_t* ppos) {
     struct axi_dma_dev* dev = file->private_data;
@@ -399,10 +414,11 @@ static ssize_t axi_dma_read(struct file* file, char __user* buf, size_t count,
     if (rx_bytes == 0)
         rx_bytes = transfer_len;
 
-    /* Zero-Copy check: bypass copy_to_user() if user pointer is inside mmap'd VMA */
-    if (buf != NULL && !(dev->rx_user_addr &&
-                         (unsigned long)buf >= dev->rx_user_addr &&
-                         (unsigned long)buf < dev->rx_user_addr + XAXIDMA_DEFAULT_BUF_SIZE)) {
+    /* Zero-Copy check: bypass copy_to_user() if user pointer is inside mmap'd
+     * VMA */
+    if (buf != NULL &&
+        !(dev->rx_user_addr && (unsigned long)buf >= dev->rx_user_addr &&
+          (unsigned long)buf < dev->rx_user_addr + XAXIDMA_DEFAULT_BUF_SIZE)) {
         if (copy_to_user(buf, dev->rx_buf, rx_bytes)) {
             mutex_unlock(&dev->rx_lock);
             return -EFAULT;
@@ -413,7 +429,8 @@ static ssize_t axi_dma_read(struct file* file, char __user* buf, size_t count,
     return rx_bytes;
 }
 
-/* Ingress transfer: Stream TxPDO PDI -> Multi-Frame EtherCAT Exchange -> Wait for IRQ */
+/* Ingress transfer: Stream TxPDO PDI -> Multi-Frame EtherCAT Exchange -> Wait
+ * for IRQ */
 static ssize_t axi_dma_write(struct file* file, const char __user* buf,
                              size_t count, loff_t* ppos) {
     struct axi_dma_dev* dev = file->private_data;
@@ -431,10 +448,11 @@ static ssize_t axi_dma_write(struct file* file, const char __user* buf,
     if (mutex_lock_interruptible(&dev->tx_lock))
         return -ERESTARTSYS;
 
-    /* Zero-Copy check: bypass copy_from_user() if user pointer is inside mmap'd VMA */
-    if (buf != NULL && !(dev->tx_user_addr &&
-                         (unsigned long)buf >= dev->tx_user_addr &&
-                         (unsigned long)buf < dev->tx_user_addr + XAXIDMA_DEFAULT_BUF_SIZE)) {
+    /* Zero-Copy check: bypass copy_from_user() if user pointer is inside mmap'd
+     * VMA */
+    if (buf != NULL &&
+        !(dev->tx_user_addr && (unsigned long)buf >= dev->tx_user_addr &&
+          (unsigned long)buf < dev->tx_user_addr + XAXIDMA_DEFAULT_BUF_SIZE)) {
         if (copy_from_user(dev->tx_buf, buf, transfer_len)) {
             mutex_unlock(&dev->tx_lock);
             return -EFAULT;
@@ -491,8 +509,9 @@ static ssize_t axi_dma_write(struct file* file, const char __user* buf,
     ret = wait_event_interruptible_timeout(dev->tx_waitq, dev->tx_done != 0,
                                            msecs_to_jiffies(3000));
     if (ret == 0) {
-        pr_err("axi_dma: MM2S TX DMA timed out (DMASR: 0x%08x, BD STS: 0x%08x)\n",
-               dma_read(dev, XAXIDMA_MM2S_DMASR_OFFSET), dev->tx_bd->status);
+        pr_err(
+            "axi_dma: MM2S TX DMA timed out (DMASR: 0x%08x, BD STS: 0x%08x)\n",
+            dma_read(dev, XAXIDMA_MM2S_DMASR_OFFSET), dev->tx_bd->status);
         axi_dma_reset(dev);
         mutex_unlock(&dev->tx_lock);
         return -ETIMEDOUT;
@@ -512,7 +531,8 @@ static ssize_t axi_dma_write(struct file* file, const char __user* buf,
                                            msecs_to_jiffies(3000));
     if (ret == 0) {
         u32 status = ioread32(dev->ip_regs + BRAM_IP_STATUS_OFFSET);
-        pr_err("axi_dma: EtherCAT cycle wait timed out (status: 0x%08x)\n", status);
+        pr_err("axi_dma: EtherCAT cycle wait timed out (status: 0x%08x)\n",
+               status);
         iowrite32(0, dev->ip_regs + BRAM_IP_TRIGGER_OFFSET);
         mutex_unlock(&dev->tx_lock);
         return -ETIMEDOUT;
@@ -538,8 +558,9 @@ static int axi_dma_mmap(struct file* file, struct vm_area_struct* vma) {
     unsigned long rx_pgoff = AXI_DMA_MMAP_RX_OFFSET >> PAGE_SHIFT;
 
     if (size > XAXIDMA_DEFAULT_BUF_SIZE) {
-        dev_err(&dev->pdev->dev, "mmap: requested size %lu exceeds buffer size %u\n",
-                size, XAXIDMA_DEFAULT_BUF_SIZE);
+        dev_err(&dev->pdev->dev,
+                "mmap: requested size %lu exceeds buffer size %u\n", size,
+                XAXIDMA_DEFAULT_BUF_SIZE);
         return -EINVAL;
     }
 
@@ -812,4 +833,3 @@ static struct platform_driver axi_dma_driver = {
 };
 
 module_platform_driver(axi_dma_driver);
-

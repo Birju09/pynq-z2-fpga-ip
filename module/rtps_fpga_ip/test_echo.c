@@ -13,43 +13,57 @@
 #define SLOTS 1024 /* power of two */
 #define SLOT_SZ 9216
 
-static struct { uint16_t len; struct sockaddr_in peer; uint8_t data[SLOT_SZ]; } ring[SLOTS];
+static struct {
+    uint16_t len;
+    struct sockaddr_in peer;
+    uint8_t data[SLOT_SZ];
+} ring[SLOTS];
 static _Atomic unsigned head; /* RX-owned producer index */
 static _Atomic unsigned tail; /* TX-owned consumer index */
 
 static int sock;
 static struct sockaddr_in dest;
 
-static void put_be32(uint8_t *p, uint32_t v) {
-    p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v;
+static void put_be32(uint8_t* p, uint32_t v) {
+    p[0] = v >> 24;
+    p[1] = v >> 16;
+    p[2] = v >> 8;
+    p[3] = v;
 }
 
-static void put_le32(uint8_t *p, uint32_t v) {
+static void put_le32(uint8_t* p, uint32_t v) {
     p[0] = (uint8_t)v;
     p[1] = (uint8_t)(v >> 8);
     p[2] = (uint8_t)(v >> 16);
     p[3] = (uint8_t)(v >> 24);
 }
 
-static void *rx_thread(void *arg) {
+static void* rx_thread(void* arg) {
     (void)arg;
     uint32_t echo_seq = 0;
     for (;;) {
         unsigned producer = atomic_load_explicit(&head, memory_order_relaxed);
-        while (producer - atomic_load_explicit(&tail, memory_order_acquire) == SLOTS) {
+        while (producer - atomic_load_explicit(&tail, memory_order_acquire) ==
+               SLOTS) {
             sched_yield();
         }
 
         unsigned i = producer & (SLOTS - 1);
-        uint8_t *b = ring[i].data;
+        uint8_t* b = ring[i].data;
         socklen_t addrlen = sizeof(ring[i].peer);
-        ssize_t n = recvfrom(sock, b, SLOT_SZ, 0, (struct sockaddr *)&ring[i].peer, &addrlen);
-        if (n < 0) { perror("recvfrom"); continue; }
-        ring[i].peer.sin_port = htons(7411); /* Respond to FPGA S2MM listener port */
+        ssize_t n = recvfrom(sock, b, SLOT_SZ, 0,
+                             (struct sockaddr*)&ring[i].peer, &addrlen);
+        if (n < 0) {
+            perror("recvfrom");
+            continue;
+        }
+        ring[i].peer.sin_port =
+            htons(7411); /* Respond to FPGA S2MM listener port */
 
         if (n >= 56 && memcmp(b, "RTPS", 4) == 0) {
-            /* Patch GuidPrefix to match Reader CAM[0]: 01010002-BB000002-00000002 */
-            put_be32(b + 8,  0x01010002);
+            /* Patch GuidPrefix to match Reader CAM[0]:
+             * 01010002-BB000002-00000002 */
+            put_be32(b + 8, 0x01010002);
             put_be32(b + 12, 0xBB000002);
             put_be32(b + 16, 0x00000002);
 
@@ -60,9 +74,11 @@ static void *rx_thread(void *arg) {
             put_be32(b + 44, 0x00000202);
 
             /*
-             * Monotonically incrementing sequence number (Little-Endian per RTPS E=1 flag).
-             * Word +4 is SeqNum Hi (bytes 48..51 = 0), Word +5 is SeqNum Lo (bytes 52..55 = ++echo_seq).
-             * Without this, out-of-order or stale sequence numbers are dropped by the FPGA latest-value filter!
+             * Monotonically incrementing sequence number (Little-Endian per
+             * RTPS E=1 flag). Word +4 is SeqNum Hi (bytes 48..51 = 0), Word +5
+             * is SeqNum Lo (bytes 52..55 = ++echo_seq). Without this,
+             * out-of-order or stale sequence numbers are dropped by the FPGA
+             * latest-value filter!
              */
             echo_seq++;
             put_le32(b + 48, 0);
@@ -70,9 +86,12 @@ static void *rx_thread(void *arg) {
 
             if (echo_seq == 1) {
                 char ip_str[INET_ADDRSTRLEN];
-                inet_ntop(AF_INET, &ring[i].peer.sin_addr, ip_str, sizeof(ip_str));
-                printf("[+] Received first sample from %s (%d B) -> Echoing to %s:7411 (Seq 1)\n",
-                       ip_str, (int)n, ip_str);
+                inet_ntop(AF_INET, &ring[i].peer.sin_addr, ip_str,
+                          sizeof(ip_str));
+                printf(
+                    "[+] Received first sample from %s (%d B) -> Echoing to "
+                    "%s:7411 (Seq 1)\n",
+                    ip_str, (int)n, ip_str);
                 fflush(stdout);
             }
         }
@@ -83,7 +102,7 @@ static void *rx_thread(void *arg) {
     return NULL;
 }
 
-static void *tx_thread(void *arg) {
+static void* tx_thread(void* arg) {
     (void)arg;
     unsigned long count = 0;
     for (;;) {
@@ -94,8 +113,8 @@ static void *tx_thread(void *arg) {
 
         unsigned i = consumer & (SLOTS - 1);
         unsigned len = ring[i].len;
-        if (sendto(sock, ring[i].data, len, 0,
-                   (struct sockaddr *)&ring[i].peer, sizeof(ring[i].peer)) < 0)
+        if (sendto(sock, ring[i].data, len, 0, (struct sockaddr*)&ring[i].peer,
+                   sizeof(ring[i].peer)) < 0)
             perror("sendto");
 
         atomic_store_explicit(&tail, consumer + 1, memory_order_release);
@@ -111,7 +130,10 @@ static void *tx_thread(void *arg) {
 
 int main(void) {
     sock = socket(AF_INET, SOCK_DGRAM, 0);
-    if (sock < 0) { perror("socket"); return 1; }
+    if (sock < 0) {
+        perror("socket");
+        return 1;
+    }
 
     int one = 1;
     setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
@@ -124,7 +146,7 @@ int main(void) {
     local.sin_family = AF_INET;
     local.sin_addr.s_addr = htonl(INADDR_ANY);
     local.sin_port = htons(7410);
-    if (bind(sock, (struct sockaddr *)&local, sizeof local) < 0) {
+    if (bind(sock, (struct sockaddr*)&local, sizeof local) < 0) {
         perror("bind");
         return 1;
     }

@@ -54,8 +54,8 @@ int main(int argc, char* argv[]) {
     int i, iter, errors = 0;
     int iterations = DEFAULT_ITERATIONS;
     uint32_t payload_len = PAYLOAD_WORDS;
-    uint32_t timer_val = 0; // Default: 0 delay cycles for max throughput
-    uint32_t bypass_crc = 0; // Default: 0 (verify CRC)
+    uint32_t timer_val = 0;   // Default: 0 delay cycles for max throughput
+    uint32_t bypass_crc = 0;  // Default: 0 (verify CRC)
     int use_mmap = 0;
     size_t mmap_size = BRAM_IP_MAX_BYTES;
 
@@ -65,14 +65,27 @@ int main(int argc, char* argv[]) {
     struct timespec start, end;
 
     // Handle Help / Usage Flag
-    if (argc > 1 && (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0)) {
-        printf("Usage: %s [iterations] [payload_words] [timer_cycles] [bypass_crc]\n\n", argv[0]);
+    if (argc > 1 &&
+        (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0)) {
+        printf(
+            "Usage: %s [iterations] [payload_words] [timer_cycles] "
+            "[bypass_crc]\n\n",
+            argv[0]);
         printf("Arguments:\n");
-        printf("  iterations:     Number of test iterations (default: %d)\n", DEFAULT_ITERATIONS);
-        printf("  payload_words:  Payload size in 32-bit words, 1-%d (default: %d)\n",
-               BRAM_IP_MAX_WORDS, PAYLOAD_WORDS);
-        printf("  timer_cycles:   Hardware compute delay cycles per word (default: %d)\n", 0);
-        printf("  bypass_crc:     1 to bypass CPU CRC check for max throughput (default: %d)\n", 0);
+        printf("  iterations:     Number of test iterations (default: %d)\n",
+               DEFAULT_ITERATIONS);
+        printf(
+            "  payload_words:  Payload size in 32-bit words, 1-%d (default: "
+            "%d)\n",
+            BRAM_IP_MAX_WORDS, PAYLOAD_WORDS);
+        printf(
+            "  timer_cycles:   Hardware compute delay cycles per word "
+            "(default: %d)\n",
+            0);
+        printf(
+            "  bypass_crc:     1 to bypass CPU CRC check for max throughput "
+            "(default: %d)\n",
+            0);
         return 0;
     }
 
@@ -80,7 +93,8 @@ int main(int argc, char* argv[]) {
     if (argc >= 2) {
         iterations = atoi(argv[1]);
         if (iterations <= 0) {
-            fprintf(stderr, "[-] Warning: Invalid iterations '%s', using default: %d\n",
+            fprintf(stderr,
+                    "[-] Warning: Invalid iterations '%s', using default: %d\n",
                     argv[1], DEFAULT_ITERATIONS);
             iterations = DEFAULT_ITERATIONS;
         }
@@ -90,7 +104,9 @@ int main(int argc, char* argv[]) {
     if (argc >= 3) {
         payload_len = atoi(argv[2]);
         if (payload_len <= 0 || payload_len > BRAM_IP_MAX_WORDS) {
-            fprintf(stderr, "[-] Error: Invalid payload words '%s'. Must be between 1 and %d words.\n",
+            fprintf(stderr,
+                    "[-] Error: Invalid payload words '%s'. Must be between 1 "
+                    "and %d words.\n",
                     argv[2], BRAM_IP_MAX_WORDS);
             return 1;
         }
@@ -137,15 +153,20 @@ int main(int argc, char* argv[]) {
     }
 
     /* Try zero-copy mmap of coherent DMA buffers */
-    tx_buf = mmap(NULL, mmap_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, AXI_DMA_MMAP_TX_OFFSET);
-    rx_buf = mmap(NULL, mmap_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, AXI_DMA_MMAP_RX_OFFSET);
+    tx_buf = mmap(NULL, mmap_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd,
+                  AXI_DMA_MMAP_TX_OFFSET);
+    rx_buf = mmap(NULL, mmap_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd,
+                  AXI_DMA_MMAP_RX_OFFSET);
 
     if (tx_buf != MAP_FAILED && rx_buf != MAP_FAILED) {
         use_mmap = 1;
     } else {
-        printf("[-] Warning: mmap failed, falling back to malloc (copy mode)\n");
-        if (tx_buf != MAP_FAILED) munmap(tx_buf, mmap_size);
-        if (rx_buf != MAP_FAILED) munmap(rx_buf, mmap_size);
+        printf(
+            "[-] Warning: mmap failed, falling back to malloc (copy mode)\n");
+        if (tx_buf != MAP_FAILED)
+            munmap(tx_buf, mmap_size);
+        if (rx_buf != MAP_FAILED)
+            munmap(rx_buf, mmap_size);
         tx_buf = malloc(payload_bytes);
         rx_buf = malloc(payload_bytes);
         if (!tx_buf || !rx_buf) {
@@ -163,9 +184,12 @@ int main(int argc, char* argv[]) {
     printf("  Store-and-Forward BRAM Accelerator Benchmark & Verification\n");
     printf("  Target      : %s\n", DEVICE_PATH);
     printf("  Payload     : %u words (%u bytes)\n", payload_len, payload_bytes);
-    printf("  Iterations  : %d | Timer Delay: %u cycles/word\n", iterations, timer_val);
-    printf("  Buffer Mode : %s\n", use_mmap ? "Zero-Copy Direct Coherent mmap" : "Standard copy_from/to_user");
-    printf("  CRC Checking: %s\n", bypass_crc ? "Bypassed (Zero CPU overhead)" : "Hardware + SW Verified");
+    printf("  Iterations  : %d | Timer Delay: %u cycles/word\n", iterations,
+           timer_val);
+    printf("  Buffer Mode : %s\n", use_mmap ? "Zero-Copy Direct Coherent mmap"
+                                            : "Standard copy_from/to_user");
+    printf("  CRC Checking: %s\n", bypass_crc ? "Bypassed (Zero CPU overhead)"
+                                              : "Hardware + SW Verified");
     printf(
         "================================================================="
         "\n\n");

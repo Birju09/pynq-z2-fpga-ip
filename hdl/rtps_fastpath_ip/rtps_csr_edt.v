@@ -177,6 +177,19 @@ module rtps_csr_edt #(
     reg [31:0] shadow_wr_generation [0:NUM_ENDPOINTS-1];
     reg [31:0] type_profile_reg;
 
+    // Watchdog Behavior:
+    //   - Purpose: Hardware fail-safe (dead-man's switch) ensuring the PS/driver
+    //     is alive so the PL does not continue autonomous TX if the host hangs.
+    //   - Enable: Active when ctrl_reg[6] (watchdog enable) and ctrl_reg[0]
+    //     (global enable) are both 1.
+    //   - Expiration: wdog_counter increments every clock cycle; if it reaches
+    //     wdog_limit without a pet, wdog_expired asserts (1), dropping
+    //     lifecycle_ok_q to 0 and gating TX (err_no_match).
+    //   - Petting / Clearing: An AXI4-Lite write to WDOG_PET_ADDR generates a
+    //     1-cycle wdog_pet_pulse, resetting wdog_counter and clearing wdog_expired.
+    //     Clearing ctrl_reg[6] or ctrl_reg[0] also resets wdog_counter/wdog_expired.
+    //   - Idle Periods: If ctrl_reg[6]=1 during long idle periods, either pet
+    //     WDOG_PET_ADDR periodically, re-pet before resuming TX, or set ctrl_reg[6]=0.
     reg [31:0] wdog_counter;
     reg [31:0] wdog_limit;
     reg        wdog_expired;

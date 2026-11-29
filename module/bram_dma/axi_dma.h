@@ -20,19 +20,20 @@
 #define XAXIDMA_DEFAULT_TX_IRQ 30 /* SPI 30 -> HW IRQ 62 (MM2S) */
 #define BRAM_IP_DEFAULT_IRQ 31    /* SPI 31 -> HW IRQ 63 (IP Done / Error) */
 
-
 /* BRAM IP Memory Map Constants */
 
 /* New Offsets matching bram_dma_ip.v */
-#define BRAM_IP_TRIGGER_OFFSET    0x00        /* Word 0: Abort / Force Reset */
-#define BRAM_IP_STATUS_OFFSET     0x04        /* Word 1: Read status / Write IRQ ACK & kick */
-#define BRAM_IP_CTRL_OFFSET       0x08        /* Word 2: Compute control register */
-#define BRAM_IP_CRC_OFFSET        0x0C        /* Word 3: Write expected_crc / Read calculated CRC */
+#define BRAM_IP_TRIGGER_OFFSET 0x00 /* Word 0: Abort / Force Reset */
+#define BRAM_IP_STATUS_OFFSET \
+    0x04 /* Word 1: Read status / Write IRQ ACK & kick */
+#define BRAM_IP_CTRL_OFFSET 0x08 /* Word 2: Compute control register */
+#define BRAM_IP_CRC_OFFSET \
+    0x0C /* Word 3: Write expected_crc / Read calculated CRC */
 
 /* Full 4096 bytes (1024 words) now available for payload */
-#define BRAM_IP_MAX_WORDS         65536
-#define BRAM_IP_MAX_BYTES         (BRAM_IP_MAX_WORDS * 4) // 262144 bytes
-#define XAXIDMA_DEFAULT_BUF_SIZE  BRAM_IP_MAX_BYTES
+#define BRAM_IP_MAX_WORDS 65536
+#define BRAM_IP_MAX_BYTES (BRAM_IP_MAX_WORDS * 4)  // 262144 bytes
+#define XAXIDMA_DEFAULT_BUF_SIZE BRAM_IP_MAX_BYTES
 
 #define BRAM_IP_STATUS_IRQ_MASK 0x00000001
 #define BRAM_IP_STATUS_STATE_MASK 0x0000001E
@@ -81,26 +82,28 @@
 #define XAXIDMA_BD_STS_RXEOF_MASK 0x04000000
 #define XAXIDMA_BD_STS_ACTUAL_LEN_MASK 0x007FFFFF
 
-#define BRAM_IP_TIMER_OFFSET      0x10  /* Word 4: Programmable work timer */
+#define BRAM_IP_TIMER_OFFSET 0x10 /* Word 4: Programmable work timer */
 
 /* IOCTL Definitions */
-#define AXI_DMA_IOC_MAGIC         'd'
-#define AXI_DMA_IOC_SET_TIMER     _IOW(AXI_DMA_IOC_MAGIC, 1, __u32)
-#define AXI_DMA_IOC_GET_TIMER     _IOR(AXI_DMA_IOC_MAGIC, 2, __u32)
+#define AXI_DMA_IOC_MAGIC 'd'
+#define AXI_DMA_IOC_SET_TIMER _IOW(AXI_DMA_IOC_MAGIC, 1, __u32)
+#define AXI_DMA_IOC_GET_TIMER _IOR(AXI_DMA_IOC_MAGIC, 2, __u32)
 
-#define BRAM_IP_PAYLOAD_LEN_OFFSET  0x14  /* Word 5: Configurable payload words */
+#define BRAM_IP_PAYLOAD_LEN_OFFSET 0x14 /* Word 5: Configurable payload words \
+                                         */
 
 /* IOCTL to set payload length */
 #define AXI_DMA_IOC_SET_PAYLOAD_LEN _IOW(AXI_DMA_IOC_MAGIC, 3, __u32)
 #define AXI_DMA_IOC_GET_PAYLOAD_LEN _IOR(AXI_DMA_IOC_MAGIC, 4, __u32)
 
 /* MMAP Offsets for TX and RX coherent buffers */
-#define AXI_DMA_MMAP_TX_OFFSET      0x00000000
-#define AXI_DMA_MMAP_RX_OFFSET      0x00100000 /* 1MB page offset to map RX buffer */
+#define AXI_DMA_MMAP_TX_OFFSET 0x00000000
+#define AXI_DMA_MMAP_RX_OFFSET 0x00100000 /* 1MB page offset to map RX buffer \
+                                           */
 
 /* IOCTL to bypass or enable software CRC (for zero-copy benchmarking) */
-#define AXI_DMA_IOC_SET_CRC_BYPASS  _IOW(AXI_DMA_IOC_MAGIC, 5, __u32)
-#define AXI_DMA_IOC_GET_CRC_BYPASS  _IOR(AXI_DMA_IOC_MAGIC, 6, __u32)
+#define AXI_DMA_IOC_SET_CRC_BYPASS _IOW(AXI_DMA_IOC_MAGIC, 5, __u32)
+#define AXI_DMA_IOC_GET_CRC_BYPASS _IOR(AXI_DMA_IOC_MAGIC, 6, __u32)
 
 /* AXI DMA SG Buffer Descriptor Structure (64 bytes aligned) */
 struct axi_dma_bd {

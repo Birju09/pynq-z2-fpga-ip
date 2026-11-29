@@ -8,6 +8,10 @@
 // - Optionally echoes or publishes samples back to the FPGA
 // ============================================================================
 
+#include <arpa/inet.h>
+#include <time.h>
+#include <unistd.h>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -17,18 +21,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
-#include <iomanip>
-#include <iostream>
-#include <mutex>
-#include <numeric>
-#include <string>
-#include <thread>
-#include <vector>
-
-#include <arpa/inet.h>
-#include <time.h>
-#include <unistd.h>
-
 #include <fastdds/dds/domain/DomainParticipant.hpp>
 #include <fastdds/dds/domain/DomainParticipantFactory.hpp>
 #include <fastdds/dds/publisher/DataWriter.hpp>
@@ -40,8 +32,14 @@
 #include <fastdds/dds/subscriber/Subscriber.hpp>
 #include <fastdds/dds/topic/Topic.hpp>
 #include <fastdds/dds/topic/TypeSupport.hpp>
-
 #include <fastdds/rtps/transport/UDPv4TransportDescriptor.hpp>
+#include <iomanip>
+#include <iostream>
+#include <mutex>
+#include <numeric>
+#include <string>
+#include <thread>
+#include <vector>
 
 #include "FastSample.hpp"
 #include "FastSamplePubSubTypes.hpp"
@@ -57,20 +55,26 @@ static void sigint_handler(int) {
 }
 
 class RemoteNode {
-public:
+   public:
     RemoteNode(uint32_t domain_id, const std::string& topic_name,
                bool echo_mode, bool pub_mode, int pub_rate_hz,
                const std::string& interface_ip, const std::string& peer_ip,
                bool large_5mb = false)
-        : domain_id_(domain_id), topic_name_(topic_name),
-          echo_mode_(echo_mode), pub_mode_(pub_mode), pub_rate_hz_(pub_rate_hz),
-          interface_ip_(interface_ip), peer_ip_(peer_ip), large_5mb_(large_5mb),
-          samples_received_(0), samples_sent_(0), corrupted_samples_(0), seq_gaps_(0),
+        : domain_id_(domain_id),
+          topic_name_(topic_name),
+          echo_mode_(echo_mode),
+          pub_mode_(pub_mode),
+          pub_rate_hz_(pub_rate_hz),
+          interface_ip_(interface_ip),
+          peer_ip_(peer_ip),
+          large_5mb_(large_5mb),
+          samples_received_(0),
+          samples_sent_(0),
+          corrupted_samples_(0),
+          seq_gaps_(0),
           last_seq_(0) {}
 
-    ~RemoteNode() {
-        cleanup();
-    }
+    ~RemoteNode() { cleanup(); }
 
     bool init() {
         DomainParticipantQos pqos = PARTICIPANT_QOS_DEFAULT;
@@ -78,16 +82,21 @@ public:
 
         {
             pqos.transport().use_builtin_transports = false;
-            auto udp_transport = std::make_shared<eprosima::fastdds::rtps::UDPv4TransportDescriptor>();
+            auto udp_transport = std::make_shared<
+                eprosima::fastdds::rtps::UDPv4TransportDescriptor>();
             if (!interface_ip_.empty()) {
                 udp_transport->interfaceWhiteList.push_back(interface_ip_);
-                std::cout << "[RemoteNode] Bound Fast DDS to interface: " << interface_ip_ << "\n";
+                std::cout << "[RemoteNode] Bound Fast DDS to interface: "
+                          << interface_ip_ << "\n";
             }
-            // 4 KB samples at 1 kHz (or 5 MB DATA_FRAG bursts) need larger socket buffers; capped by net.core.rmem_max.
-            uint32_t sock_sz = large_5mb_ ? (16 * 1024 * 1024) : (4 * 1024 * 1024);
+            // 4 KB samples at 1 kHz (or 5 MB DATA_FRAG bursts) need larger
+            // socket buffers; capped by net.core.rmem_max.
+            uint32_t sock_sz =
+                large_5mb_ ? (16 * 1024 * 1024) : (4 * 1024 * 1024);
             udp_transport->receiveBufferSize = sock_sz;
             udp_transport->sendBufferSize = sock_sz;
-            // Match the FPGA's 1468 B limit so echoes use DATA_FRAG instead of IP fragmentation.
+            // Match the FPGA's 1468 B limit so echoes use DATA_FRAG instead of
+            // IP fragmentation.
             udp_transport->maxMessageSize = 1468;
             pqos.transport().user_transports.push_back(udp_transport);
         }
@@ -97,18 +106,22 @@ public:
             if (inet_pton(AF_INET, peer_ip_.c_str(), &peer_addr) == 1) {
                 uint32_t pip = ntohl(peer_addr.s_addr);
                 eprosima::fastdds::rtps::Locator_t peer_loc;
-                peer_loc.kind = 1; // LOCATOR_KIND_UDPv4
+                peer_loc.kind = 1;  // LOCATOR_KIND_UDPv4
                 peer_loc.port = 0;
                 peer_loc.address[12] = static_cast<uint8_t>((pip >> 24) & 0xFF);
                 peer_loc.address[13] = static_cast<uint8_t>((pip >> 16) & 0xFF);
                 peer_loc.address[14] = static_cast<uint8_t>((pip >> 8) & 0xFF);
                 peer_loc.address[15] = static_cast<uint8_t>(pip & 0xFF);
-                pqos.wire_protocol().builtin.initialPeersList.push_back(peer_loc);
-                std::cout << "[RemoteNode] Added Unicast SPDP Peer: " << peer_ip_ << "\n";
+                pqos.wire_protocol().builtin.initialPeersList.push_back(
+                    peer_loc);
+                std::cout << "[RemoteNode] Added Unicast SPDP Peer: "
+                          << peer_ip_ << "\n";
             }
         }
 
-        participant_ = DomainParticipantFactory::get_instance()->create_participant(domain_id_, pqos);
+        participant_ =
+            DomainParticipantFactory::get_instance()->create_participant(
+                domain_id_, pqos);
         if (!participant_) {
             std::cerr << "[-] Error: Failed to create DomainParticipant\n";
             return false;
@@ -121,7 +134,8 @@ public:
             type_.reset(new FastSamplePubSubType());
         type_.register_type(participant_);
 
-        topic_ = participant_->create_topic(topic_name_, type_.get_type_name(), TOPIC_QOS_DEFAULT);
+        topic_ = participant_->create_topic(topic_name_, type_.get_type_name(),
+                                            TOPIC_QOS_DEFAULT);
         if (!topic_) {
             std::cerr << "[-] Error: Failed to create Topic\n";
             return false;
@@ -129,7 +143,8 @@ public:
 
         // Subscriber & DataReader
         subscriber_ = participant_->create_subscriber(SUBSCRIBER_QOS_DEFAULT);
-        if (!subscriber_) return false;
+        if (!subscriber_)
+            return false;
 
         DataReaderQos rqos = DATAREADER_QOS_DEFAULT;
         rqos.reliability().kind = BEST_EFFORT_RELIABILITY_QOS;
@@ -140,21 +155,28 @@ public:
             rqos.resource_limits().allocated_samples = 4;
             rqos.resource_limits().max_instances = 1;
             rqos.resource_limits().max_samples_per_instance = 32;
-            rqos.endpoint().history_memory_policy = eprosima::fastdds::rtps::DYNAMIC_RESERVE_MEMORY_MODE;
+            rqos.endpoint().history_memory_policy =
+                eprosima::fastdds::rtps::DYNAMIC_RESERVE_MEMORY_MODE;
         }
-        reader_ = subscriber_->create_datareader(topic_, rqos, &reader_listener_);
-        if (!reader_) return false;
+        reader_ =
+            subscriber_->create_datareader(topic_, rqos, &reader_listener_);
+        if (!reader_)
+            return false;
 
         // Publisher & DataWriter (used for echo or publish mode)
         if (echo_mode_ || pub_mode_) {
             publisher_ = participant_->create_publisher(PUBLISHER_QOS_DEFAULT);
-            if (!publisher_) return false;
+            if (!publisher_)
+                return false;
 
             DataWriterQos wqos = DATAWRITER_QOS_DEFAULT;
             wqos.reliability().kind = BEST_EFFORT_RELIABILITY_QOS;
-            writer_ = publisher_->create_datawriter(topic_, wqos, &writer_listener_);
-            if (!writer_) return false;
-            if (echo_mode_) echo_thread_ = std::thread(&RemoteNode::echo_loop, this);
+            writer_ =
+                publisher_->create_datawriter(topic_, wqos, &writer_listener_);
+            if (!writer_)
+                return false;
+            if (echo_mode_)
+                echo_thread_ = std::thread(&RemoteNode::echo_loop, this);
         }
 
         return true;
@@ -169,60 +191,78 @@ public:
     }
 
     void print_stats() {
-        std::cout << "\n=================================================================\n"
+        std::cout << "\n======================================================="
+                     "==========\n"
                   << "  Remote Workstation Fast DDS Statistics\n"
-                  << "=================================================================\n"
-                  << "  Samples Received   : " << samples_received_.load() << "\n"
-                  << "  Corrupted Samples  : " << corrupted_samples_.load() << "\n"
+                  << "========================================================="
+                     "========\n"
+                  << "  Samples Received   : " << samples_received_.load()
+                  << "\n"
+                  << "  Corrupted Samples  : " << corrupted_samples_.load()
+                  << "\n"
                   << "  Sequence Gaps      : " << seq_gaps_.load() << "\n";
         if (echo_mode_ || pub_mode_) {
-            std::cout << "  Samples Sent/Echoed: " << samples_sent_.load() << "\n";
+            std::cout << "  Samples Sent/Echoed: " << samples_sent_.load()
+                      << "\n";
             if (echo_dropped_.load() > 0) {
-                std::cout << "  Echo Dropped (queue full): " << echo_dropped_.load() << "\n";
+                std::cout << "  Echo Dropped (queue full): "
+                          << echo_dropped_.load() << "\n";
             }
         }
 
         std::lock_guard<std::mutex> lock(lat_mutex_);
         if (!latencies_us_.empty()) {
             std::sort(latencies_us_.begin(), latencies_us_.end());
-            double sum = std::accumulate(latencies_us_.begin(), latencies_us_.end(), 0.0);
+            double sum = std::accumulate(latencies_us_.begin(),
+                                         latencies_us_.end(), 0.0);
             double avg = sum / latencies_us_.size();
             double p50 = latencies_us_[latencies_us_.size() * 50 / 100];
             double p95 = latencies_us_[latencies_us_.size() * 95 / 100];
             double p99 = latencies_us_[latencies_us_.size() * 99 / 100];
 
-            std::cout << "  Arrival Interval   : Min=" << latencies_us_.front() << " us | "
-                      << "Avg=" << std::fixed << std::setprecision(1) << avg << " us | "
+            std::cout << "  Arrival Interval   : Min=" << latencies_us_.front()
+                      << " us | "
+                      << "Avg=" << std::fixed << std::setprecision(1) << avg
+                      << " us | "
                       << "p50=" << p50 << " us | "
                       << "p95=" << p95 << " us | "
                       << "p99=" << p99 << " us | "
                       << "Max=" << latencies_us_.back() << " us\n";
         }
-        std::cout << "=================================================================\n";
+        std::cout << "========================================================="
+                     "========\n";
     }
 
-private:
+   private:
     void run_subscriber(int max_samples) {
-        std::cout << "[RemoteNode] Listening for FastSample packets on '" << topic_name_ << "'...\n";
+        std::cout << "[RemoteNode] Listening for FastSample packets on '"
+                  << topic_name_ << "'...\n";
         if (echo_mode_) {
-            std::cout << "[RemoteNode] Echo Mode ACTIVE: incoming samples will be bounced back to FPGA.\n";
+            std::cout << "[RemoteNode] Echo Mode ACTIVE: incoming samples will "
+                         "be bounced back to FPGA.\n";
         }
 
-        while (g_running && (max_samples <= 0 || samples_received_ < static_cast<uint32_t>(max_samples))) {
+        while (g_running &&
+               (max_samples <= 0 ||
+                samples_received_ < static_cast<uint32_t>(max_samples))) {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
     }
 
     void run_publisher(int max_samples) {
-        std::cout << "[RemoteNode] Publishing " << (large_5mb_ ? "LargeSample5MB (5 MiB)" : "FastSample (4 KB)")
+        std::cout << "[RemoteNode] Publishing "
+                  << (large_5mb_ ? "LargeSample5MB (5 MiB)"
+                                 : "FastSample (4 KB)")
                   << " packets to FPGA at " << pub_rate_hz_ << " Hz...\n";
 
         long period_ns = 1000000000L / pub_rate_hz_;
         struct timespec next_tick;
         clock_gettime(CLOCK_MONOTONIC, &next_tick);
 
-        std::unique_ptr<FastSample> small_sample = large_5mb_ ? nullptr : std::make_unique<FastSample>();
-        std::unique_ptr<LargeSample5MB> large_sample = large_5mb_ ? std::make_unique<LargeSample5MB>() : nullptr;
+        std::unique_ptr<FastSample> small_sample =
+            large_5mb_ ? nullptr : std::make_unique<FastSample>();
+        std::unique_ptr<LargeSample5MB> large_sample =
+            large_5mb_ ? std::make_unique<LargeSample5MB>() : nullptr;
 
         for (int iter = 1; iter <= max_samples && g_running; iter++) {
             next_tick.tv_nsec += period_ns;
@@ -234,19 +274,24 @@ private:
             {
                 struct timespec cur;
                 clock_gettime(CLOCK_MONOTONIC, &cur);
-                long long diff_ns = (static_cast<long long>(next_tick.tv_sec) - cur.tv_sec) * 1000000000LL +
-                                    (static_cast<long long>(next_tick.tv_nsec) - cur.tv_nsec);
+                long long diff_ns =
+                    (static_cast<long long>(next_tick.tv_sec) - cur.tv_sec) *
+                        1000000000LL +
+                    (static_cast<long long>(next_tick.tv_nsec) - cur.tv_nsec);
                 if (diff_ns > 0) {
-                    std::this_thread::sleep_for(std::chrono::nanoseconds(diff_ns));
+                    std::this_thread::sleep_for(
+                        std::chrono::nanoseconds(diff_ns));
                 }
             }
 #else
-            clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_tick, nullptr);
+            clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_tick,
+                            nullptr);
 #endif
 
             struct timespec now;
             clock_gettime(CLOCK_MONOTONIC, &now);
-            uint64_t now_ns = static_cast<uint64_t>(now.tv_sec) * 1000000000ULL + now.tv_nsec;
+            uint64_t now_ns =
+                static_cast<uint64_t>(now.tv_sec) * 1000000000ULL + now.tv_nsec;
 
             bool ok = false;
             if (large_5mb_) {
@@ -254,7 +299,8 @@ private:
                 large_sample->flags(0x5A5A0000U | iter);
                 large_sample->tx_timestamp_ns(now_ns);
                 for (size_t i = 0; i < large_sample->payload().size(); i++) {
-                    large_sample->payload()[i] = static_cast<uint32_t>((iter << 16) ^ (0x5A000000U + (i * 0x010103U)));
+                    large_sample->payload()[i] = static_cast<uint32_t>(
+                        (iter << 16) ^ (0x5A000000U + (i * 0x010103U)));
                 }
                 ok = (writer_->write(large_sample.get()) == RETCODE_OK);
             } else {
@@ -262,14 +308,18 @@ private:
                 small_sample->flags(0x5A5A0000U | iter);
                 small_sample->tx_timestamp_ns(now_ns);
                 for (size_t i = 0; i < small_sample->payload().size(); i++) {
-                    small_sample->payload()[i] = static_cast<uint32_t>((iter << 16) ^ (0x5A000000U + (i * 0x010103U)));
+                    small_sample->payload()[i] = static_cast<uint32_t>(
+                        (iter << 16) ^ (0x5A000000U + (i * 0x010103U)));
                 }
                 ok = (writer_->write(small_sample.get()) == RETCODE_OK);
             }
-            if (ok) samples_sent_++;
+            if (ok)
+                samples_sent_++;
 
-            if (iter % (pub_rate_hz_ > 10 ? pub_rate_hz_ : 10) == 0 || iter == max_samples) {
-                std::cout << "\r[RemoteNode] Published " << iter << " / " << max_samples << " samples" << std::flush;
+            if (iter % (pub_rate_hz_ > 10 ? pub_rate_hz_ : 10) == 0 ||
+                iter == max_samples) {
+                std::cout << "\r[RemoteNode] Published " << iter << " / "
+                          << max_samples << " samples" << std::flush;
             }
         }
         std::cout << "\n";
@@ -282,10 +332,12 @@ private:
 
         struct timespec now;
         clock_gettime(CLOCK_MONOTONIC, &now);
-        uint64_t now_ns = static_cast<uint64_t>(now.tv_sec) * 1000000000ULL + now.tv_nsec;
+        uint64_t now_ns =
+            static_cast<uint64_t>(now.tv_sec) * 1000000000ULL + now.tv_nsec;
 
         if (last_arrival_ns_ > 0) {
-            double gap_us = static_cast<double>(now_ns - last_arrival_ns_) / 1000.0;
+            double gap_us =
+                static_cast<double>(now_ns - last_arrival_ns_) / 1000.0;
             std::lock_guard<std::mutex> lock(lat_mutex_);
             latencies_us_.push_back(gap_us);
         }
@@ -294,19 +346,27 @@ private:
         bool pattern_ok = true;
         const auto& pay = sample->payload();
         for (size_t p = 0; p < 10; p++) {
-            uint32_t expected = static_cast<uint32_t>((cid << 16) ^ (0x5A000000U + (p * 0x010103U)));
-            if (pay[p] != expected) { pattern_ok = false; break; }
+            uint32_t expected = static_cast<uint32_t>(
+                (cid << 16) ^ (0x5A000000U + (p * 0x010103U)));
+            if (pay[p] != expected) {
+                pattern_ok = false;
+                break;
+            }
         }
         if (pattern_ok && pay.size() > 10) {
             size_t last_p = pay.size() - 1;
-            uint32_t expected_last = static_cast<uint32_t>((cid << 16) ^ (0x5A000000U + (last_p * 0x010103U)));
-            if (pay[last_p] != expected_last) pattern_ok = false;
+            uint32_t expected_last = static_cast<uint32_t>(
+                (cid << 16) ^ (0x5A000000U + (last_p * 0x010103U)));
+            if (pay[last_p] != expected_last)
+                pattern_ok = false;
         }
         if (!pattern_ok && corrupted_samples_++ < 3) {
-            std::printf("[RemoteNode] Bad sample: cycle_id=%u flags=0x%08X ts=%llu payload[0..3]=%08X %08X %08X %08X (expected[0]=%08X)\n",
-                        cid, sample->flags(), static_cast<unsigned long long>(tx_ns),
-                        pay[0], pay[1], pay[2], pay[3],
-                        static_cast<uint32_t>((cid << 16) ^ 0x5A000000U));
+            std::printf(
+                "[RemoteNode] Bad sample: cycle_id=%u flags=0x%08X ts=%llu "
+                "payload[0..3]=%08X %08X %08X %08X (expected[0]=%08X)\n",
+                cid, sample->flags(), static_cast<unsigned long long>(tx_ns),
+                pay[0], pay[1], pay[2], pay[3],
+                static_cast<uint32_t>((cid << 16) ^ 0x5A000000U));
         }
 
         if (last_seq_ > 0 && cid > last_seq_ + 1) {
@@ -335,8 +395,9 @@ private:
         }
 
         if (samples_received_ % (large_5mb_ ? 10 : 1000) == 0) {
-            std::cout << "[RemoteNode] Received " << samples_received_ << " samples (Last cycle_id: "
-                      << cid << ", Corrupted: " << corrupted_samples_ << ")\n";
+            std::cout << "[RemoteNode] Received " << samples_received_
+                      << " samples (Last cycle_id: " << cid
+                      << ", Corrupted: " << corrupted_samples_ << ")\n";
         }
     }
 
@@ -344,8 +405,11 @@ private:
         SampleInfo info;
         if (large_5mb_) {
             auto sample = std::make_unique<LargeSample5MB>();
-            while (reader->take_next_sample(sample.get(), &info) == RETCODE_OK) {
-                const bool own_sample = writer_ && info.publication_handle == writer_->get_instance_handle();
+            while (reader->take_next_sample(sample.get(), &info) ==
+                   RETCODE_OK) {
+                const bool own_sample =
+                    writer_ &&
+                    info.publication_handle == writer_->get_instance_handle();
                 if (info.valid_data && !own_sample) {
                     process_rx_sample(std::move(sample));
                     sample = std::make_unique<LargeSample5MB>();
@@ -353,8 +417,11 @@ private:
             }
         } else {
             auto sample = std::make_unique<FastSample>();
-            while (reader->take_next_sample(sample.get(), &info) == RETCODE_OK) {
-                const bool own_sample = writer_ && info.publication_handle == writer_->get_instance_handle();
+            while (reader->take_next_sample(sample.get(), &info) ==
+                   RETCODE_OK) {
+                const bool own_sample =
+                    writer_ &&
+                    info.publication_handle == writer_->get_instance_handle();
                 if (info.valid_data && !own_sample) {
                     process_rx_sample(std::move(sample));
                     sample = std::make_unique<FastSample>();
@@ -367,22 +434,26 @@ private:
         std::unique_lock<std::mutex> lock(echo_mutex_);
         while (true) {
             echo_cv_.wait(lock, [this] {
-                return echo_stop_ || !echo_queue_.empty() || !echo_queue_5mb_.empty();
+                return echo_stop_ || !echo_queue_.empty() ||
+                       !echo_queue_5mb_.empty();
             });
-            if (echo_stop_) return;
+            if (echo_stop_)
+                return;
             if (!echo_queue_5mb_.empty()) {
                 auto sample = std::move(echo_queue_5mb_.front());
                 echo_queue_5mb_.pop_front();
                 lock.unlock();
                 const bool ok = (writer_->write(sample.get()) == RETCODE_OK);
-                if (ok) samples_sent_++;
+                if (ok)
+                    samples_sent_++;
                 lock.lock();
             } else if (!echo_queue_.empty()) {
                 FastSample sample = std::move(echo_queue_.front());
                 echo_queue_.pop_front();
                 lock.unlock();
                 const bool ok = (writer_->write(&sample) == RETCODE_OK);
-                if (ok) samples_sent_++;
+                if (ok)
+                    samples_sent_++;
                 lock.lock();
             }
         }
@@ -394,47 +465,62 @@ private:
             echo_stop_ = true;
         }
         echo_cv_.notify_all();
-        if (echo_thread_.joinable()) echo_thread_.join();
+        if (echo_thread_.joinable())
+            echo_thread_.join();
 
         if (participant_) {
-            if (publisher_ && writer_) publisher_->delete_datawriter(writer_);
-            if (subscriber_ && reader_) subscriber_->delete_datareader(reader_);
-            if (publisher_) participant_->delete_publisher(publisher_);
-            if (subscriber_) participant_->delete_subscriber(subscriber_);
-            if (topic_) participant_->delete_topic(topic_);
-            DomainParticipantFactory::get_instance()->delete_participant(participant_);
+            if (publisher_ && writer_)
+                publisher_->delete_datawriter(writer_);
+            if (subscriber_ && reader_)
+                subscriber_->delete_datareader(reader_);
+            if (publisher_)
+                participant_->delete_publisher(publisher_);
+            if (subscriber_)
+                participant_->delete_subscriber(subscriber_);
+            if (topic_)
+                participant_->delete_topic(topic_);
+            DomainParticipantFactory::get_instance()->delete_participant(
+                participant_);
             participant_ = nullptr;
         }
     }
 
     class ReaderListener : public DataReaderListener {
-    public:
+       public:
         explicit ReaderListener(RemoteNode* parent) : parent_(parent) {}
         void on_data_available(DataReader* reader) override {
             parent_->on_data_received(reader);
         }
-        void on_subscription_matched(DataReader*, const SubscriptionMatchedStatus& info) override {
+        void on_subscription_matched(
+            DataReader*, const SubscriptionMatchedStatus& info) override {
             if (info.current_count_change > 0) {
-                std::cout << "[RemoteNode] Matched FPGA Publisher! Ready to receive.\n";
+                std::cout << "[RemoteNode] Matched FPGA Publisher! Ready to "
+                             "receive.\n";
             }
         }
-        void on_sample_lost(DataReader*, const SampleLostStatus& status) override {
+        void on_sample_lost(DataReader*,
+                            const SampleLostStatus& status) override {
             std::cout << "[RemoteNode] SampleLost! total=" << status.total_count
                       << " delta=" << status.total_count_change << "\n";
         }
-        void on_sample_rejected(DataReader*, const SampleRejectedStatus& status) override {
-            std::cout << "[RemoteNode] SampleRejected! total=" << status.total_count
-                      << " reason=" << status.last_reason << "\n";
+        void on_sample_rejected(DataReader*,
+                                const SampleRejectedStatus& status) override {
+            std::cout << "[RemoteNode] SampleRejected! total="
+                      << status.total_count << " reason=" << status.last_reason
+                      << "\n";
         }
-    private:
+
+       private:
         RemoteNode* parent_;
     };
 
     class WriterListener : public DataWriterListener {
-    public:
-        void on_publication_matched(DataWriter*, const PublicationMatchedStatus& info) override {
+       public:
+        void on_publication_matched(
+            DataWriter*, const PublicationMatchedStatus& info) override {
             if (info.current_count_change > 0) {
-                std::cout << "[RemoteNode] Matched FPGA Subscriber! Ready to transmit.\n";
+                std::cout << "[RemoteNode] Matched FPGA Subscriber! Ready to "
+                             "transmit.\n";
             }
         }
     };
@@ -490,7 +576,7 @@ int main(int argc, char* argv[]) {
     bool pub_mode = false;
     bool large_5mb = false;
     int pub_rate_hz = 1000;
-    int max_samples = 0; // 0 = run until Ctrl+C
+    int max_samples = 0;  // 0 = run until Ctrl+C
     std::string interface_ip = "";
     std::string peer_ip = "";
 
@@ -516,17 +602,25 @@ int main(int argc, char* argv[]) {
         } else if (arg == "--peer-ip" && i + 1 < argc) {
             peer_ip = argv[++i];
         } else if (arg == "--help" || arg == "-h") {
-            std::cout << "Usage: " << argv[0] << " [options]\n"
-                      << "Options:\n"
-                      << "  --topic <name>      DDS Topic name (default: FastSampleTopic or LargeSample5MBTopic)\n"
-                      << "  --domain <id>       DDS Domain ID (default: 0)\n"
-                      << "  --interface <IP>    Bind Fast DDS to specific local NIC IP\n"
-                      << "  --peer-ip <IP>      PYNQ-Z2 PS eth0 IP for unicast SPDP discovery\n"
-                      << "  --echo              Bounce received samples back to FPGA\n"
-                      << "  --publish           Publish mode: transmit samples from PC to FPGA\n"
-                      << "  --5mb               Use 5 MiB LargeSample5MB IDL instead of 4 KB FastSample\n"
-                      << "  --rate <Hz>         Publish rate in Hz (default: 1000)\n"
-                      << "  --samples <N>       Number of samples (default: infinite until Ctrl+C)\n";
+            std::cout
+                << "Usage: " << argv[0] << " [options]\n"
+                << "Options:\n"
+                << "  --topic <name>      DDS Topic name (default: "
+                   "FastSampleTopic or LargeSample5MBTopic)\n"
+                << "  --domain <id>       DDS Domain ID (default: 0)\n"
+                << "  --interface <IP>    Bind Fast DDS to specific local NIC "
+                   "IP\n"
+                << "  --peer-ip <IP>      PYNQ-Z2 PS eth0 IP for unicast SPDP "
+                   "discovery\n"
+                << "  --echo              Bounce received samples back to "
+                   "FPGA\n"
+                << "  --publish           Publish mode: transmit samples from "
+                   "PC to FPGA\n"
+                << "  --5mb               Use 5 MiB LargeSample5MB IDL instead "
+                   "of 4 KB FastSample\n"
+                << "  --rate <Hz>         Publish rate in Hz (default: 1000)\n"
+                << "  --samples <N>       Number of samples (default: infinite "
+                   "until Ctrl+C)\n";
             return 0;
         }
     }
@@ -535,18 +629,30 @@ int main(int argc, char* argv[]) {
         topic_name = "LargeSample5MBTopic";
     }
 
-    std::cout << "=================================================================\n"
-              << "  Remote Workstation Fast DDS Application\n"
-              << "=================================================================\n"
-              << "  Topic        : " << topic_name << " (Domain " << domain_id << ")\n"
-              << "  Sample Type  : " << (large_5mb ? "LargeSample5MB (5 MiB)" : "FastSample (4 KB)") << "\n"
-              << "  Interface    : " << (interface_ip.empty() ? "All Interfaces" : interface_ip) << "\n"
-              << "  Unicast Peer : " << (peer_ip.empty() ? "Multicast Only" : peer_ip) << "\n"
-              << "  Role         : " << (pub_mode ? "Publisher" : (echo_mode ? "Subscriber + Echo" : "Subscriber")) << "\n"
-              << "  Target Samples: " << (max_samples > 0 ? std::to_string(max_samples) : "Continuous") << "\n"
-              << "=================================================================\n\n";
+    std::cout
+        << "=================================================================\n"
+        << "  Remote Workstation Fast DDS Application\n"
+        << "=================================================================\n"
+        << "  Topic        : " << topic_name << " (Domain " << domain_id
+        << ")\n"
+        << "  Sample Type  : "
+        << (large_5mb ? "LargeSample5MB (5 MiB)" : "FastSample (4 KB)") << "\n"
+        << "  Interface    : "
+        << (interface_ip.empty() ? "All Interfaces" : interface_ip) << "\n"
+        << "  Unicast Peer : " << (peer_ip.empty() ? "Multicast Only" : peer_ip)
+        << "\n"
+        << "  Role         : "
+        << (pub_mode ? "Publisher"
+                     : (echo_mode ? "Subscriber + Echo" : "Subscriber"))
+        << "\n"
+        << "  Target Samples: "
+        << (max_samples > 0 ? std::to_string(max_samples) : "Continuous")
+        << "\n"
+        << "================================================================="
+           "\n\n";
 
-    RemoteNode node(domain_id, topic_name, echo_mode, pub_mode, pub_rate_hz, interface_ip, peer_ip, large_5mb);
+    RemoteNode node(domain_id, topic_name, echo_mode, pub_mode, pub_rate_hz,
+                    interface_ip, peer_ip, large_5mb);
     if (!node.init()) {
         return 1;
     }

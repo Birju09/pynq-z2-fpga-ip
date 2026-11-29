@@ -7,10 +7,11 @@
 #ifndef _BENCHMARK_TELEMETRY_HPP_
 #define _BENCHMARK_TELEMETRY_HPP_
 
-#include <cstddef>
-#include <cstdint>
 #include <sys/resource.h>
 #include <sys/time.h>
+
+#include <cstddef>
+#include <cstdint>
 #include <vector>
 
 struct ProcMemInfo {
@@ -68,4 +69,4 @@ double percentile_interp(const std::vector<double>& sorted, double pct);
 LatencySummary compute_latency_summary(std::vector<double>& samples);
 void print_latency_summary(const char* label, const LatencySummary& s);
 
-#endif // _BENCHMARK_TELEMETRY_HPP_
+#endif  // _BENCHMARK_TELEMETRY_HPP_

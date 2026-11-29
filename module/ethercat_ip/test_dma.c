@@ -12,9 +12,10 @@
 #include "axi_dma.h"
 
 #define DEVICE_PATH "/dev/axi_dma_dev"
-#define DEFAULT_ITERATIONS      1000
-#define DEFAULT_NUM_SLAVES      40
-#define DEFAULT_BYTES_PER_SLAVE 128 /* 40 * 128 = 5,120 bytes (5 KB = 1,280 words) */
+#define DEFAULT_ITERATIONS 1000
+#define DEFAULT_NUM_SLAVES 40
+#define DEFAULT_BYTES_PER_SLAVE \
+    128 /* 40 * 128 = 5,120 bytes (5 KB = 1,280 words) */
 
 static inline double timespec_to_us(const struct timespec* start,
                                     const struct timespec* end) {
@@ -54,11 +55,11 @@ static double get_percentile(const double* sorted, int n, double pct) {
  * each frame's expected Working Counter (WKC).
  */
 static int build_ecat_op_config(struct ecat_master_cfg* cfg,
-                                uint32_t num_slaves,
-                                uint32_t bytes_per_slave,
+                                uint32_t num_slaves, uint32_t bytes_per_slave,
                                 uint32_t wire_timer_ticks) {
     uint32_t total_bytes = num_slaves * bytes_per_slave;
-    uint32_t max_slaves_per_frame = ECAT_MAX_FRAME_PAYLOAD_BYTES / bytes_per_slave;
+    uint32_t max_slaves_per_frame =
+        ECAT_MAX_FRAME_PAYLOAD_BYTES / bytes_per_slave;
     uint32_t rem_slaves = num_slaves;
     uint32_t cur_logical_addr = 0;
     uint32_t cur_word_offset = 0;
@@ -75,8 +76,8 @@ static int build_ecat_op_config(struct ecat_master_cfg* cfg,
 
     while (rem_slaves > 0 && desc_idx < ECAT_MAX_DESCRIPTORS) {
         uint32_t slaves_in_frame = (rem_slaves > max_slaves_per_frame)
-                                       ? max_slaves_per_frame
-                                       : rem_slaves;
+                                     ? max_slaves_per_frame
+                                     : rem_slaves;
         uint32_t frame_bytes = slaves_in_frame * bytes_per_slave;
         uint32_t frame_words = frame_bytes / sizeof(uint32_t);
 
@@ -120,18 +121,29 @@ int main(int argc, char* argv[]) {
     double total_us = 0.0;
     struct timespec start, end;
 
-    if (argc > 1 && (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0)) {
-        printf("Usage: %s [iterations] [num_slaves] [bytes_per_slave] [timer_cycles] [bypass_crc]\n\n",
-               argv[0]);
+    if (argc > 1 &&
+        (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0)) {
+        printf(
+            "Usage: %s [iterations] [num_slaves] [bytes_per_slave] "
+            "[timer_cycles] [bypass_crc]\n\n",
+            argv[0]);
         printf("Arguments:\n");
-        printf("  iterations:      Number of cyclic OP iterations (default: %d)\n",
-               DEFAULT_ITERATIONS);
-        printf("  num_slaves:      Number of EtherCAT slaves on ring, 1-40 (default: %d)\n",
-               DEFAULT_NUM_SLAVES);
-        printf("  bytes_per_slave: PDO bytes per slave, multiple of 4 (default: %d -> 5 KB total)\n",
-               DEFAULT_BYTES_PER_SLAVE);
-        printf("  timer_cycles:    Hardware wire pacing delay cycles per beat (default: 0)\n");
-        printf("  bypass_crc:      1 to bypass CPU DMA CRC check (default: 0)\n");
+        printf(
+            "  iterations:      Number of cyclic OP iterations (default: %d)\n",
+            DEFAULT_ITERATIONS);
+        printf(
+            "  num_slaves:      Number of EtherCAT slaves on ring, 1-40 "
+            "(default: %d)\n",
+            DEFAULT_NUM_SLAVES);
+        printf(
+            "  bytes_per_slave: PDO bytes per slave, multiple of 4 (default: "
+            "%d -> 5 KB total)\n",
+            DEFAULT_BYTES_PER_SLAVE);
+        printf(
+            "  timer_cycles:    Hardware wire pacing delay cycles per beat "
+            "(default: 0)\n");
+        printf(
+            "  bypass_crc:      1 to bypass CPU DMA CRC check (default: 0)\n");
         return 0;
     }
 
@@ -143,14 +155,17 @@ int main(int argc, char* argv[]) {
     if (argc >= 3) {
         num_slaves = (uint32_t)atoi(argv[2]);
         if (num_slaves == 0 || num_slaves > 40) {
-            fprintf(stderr, "[-] Error: num_slaves must be between 1 and 40.\n");
+            fprintf(stderr,
+                    "[-] Error: num_slaves must be between 1 and 40.\n");
             return 1;
         }
     }
     if (argc >= 4) {
         bytes_per_slave = (uint32_t)atoi(argv[3]);
         if (bytes_per_slave == 0 || (bytes_per_slave % 4) != 0) {
-            fprintf(stderr, "[-] Error: bytes_per_slave must be a non-zero multiple of 4.\n");
+            fprintf(stderr,
+                    "[-] Error: bytes_per_slave must be a non-zero multiple of "
+                    "4.\n");
             return 1;
         }
     }
@@ -161,8 +176,11 @@ int main(int argc, char* argv[]) {
         bypass_crc = (uint32_t)atoi(argv[5]);
     }
 
-    if (build_ecat_op_config(&ecat_cfg, num_slaves, bytes_per_slave, timer_val) < 0) {
-        fprintf(stderr, "[-] Error: PDO size exceeds 8-frame descriptor table capacity.\n");
+    if (build_ecat_op_config(&ecat_cfg, num_slaves, bytes_per_slave,
+                             timer_val) < 0) {
+        fprintf(
+            stderr,
+            "[-] Error: PDO size exceeds 8-frame descriptor table capacity.\n");
         return 1;
     }
 
@@ -183,7 +201,8 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    /* Hand off dynamic Slave & PDO Descriptor Table to PL Master IP (Safe-Op -> OP) */
+    /* Hand off dynamic Slave & PDO Descriptor Table to PL Master IP (Safe-Op ->
+     * OP) */
     if (ioctl(fd, AXI_DMA_IOC_CONFIG_ECAT, &ecat_cfg) < 0) {
         perror("[-] Warning: AXI_DMA_IOC_CONFIG_ECAT failed");
     }
@@ -214,26 +233,32 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    printf("=================================================================\n");
+    printf(
+        "=================================================================\n");
     printf("  Hybrid PS+PL EtherCAT Cyclic Master Benchmark (OP State)\n");
     printf("  Target        : %s\n", DEVICE_PATH);
-    printf("  Topology      : %u Slaves x %u Bytes/Slave = %u Bytes (%u Words)\n",
-           num_slaves, bytes_per_slave, payload_bytes, payload_len);
+    printf(
+        "  Topology      : %u Slaves x %u Bytes/Slave = %u Bytes (%u Words)\n",
+        num_slaves, bytes_per_slave, payload_bytes, payload_len);
     printf("  EtherCAT Ring : %u Frames/Cycle | Expected Total WKC = %u\n",
            ecat_cfg.num_descriptors, num_slaves * 3);
     for (i = 0; i < ecat_cfg.num_descriptors; i++) {
-        printf("    - Frame %u   : LogicalAddr=0x%04X, Len=%4uB (%3uW), ExpWKC=%2u\n",
-               i, ecat_cfg.descs[i].logical_addr,
-               ecat_cfg.descs[i].payload_words * 4,
-               ecat_cfg.descs[i].payload_words,
-               ecat_cfg.descs[i].expected_wkc);
+        printf(
+            "    - Frame %u   : LogicalAddr=0x%04X, Len=%4uB (%3uW), "
+            "ExpWKC=%2u\n",
+            i, ecat_cfg.descs[i].logical_addr,
+            ecat_cfg.descs[i].payload_words * 4,
+            ecat_cfg.descs[i].payload_words, ecat_cfg.descs[i].expected_wkc);
     }
-    printf("  Buffer Mode   : %s\n",
-           use_mmap ? "Zero-Copy Direct Coherent mmap" : "Standard copy_from/to_user");
-    printf("=================================================================\n\n");
+    printf("  Buffer Mode   : %s\n", use_mmap ? "Zero-Copy Direct Coherent mmap"
+                                              : "Standard copy_from/to_user");
+    printf(
+        "================================================================="
+        "\n\n");
 
     for (iter = 1; iter <= iterations; iter++) {
-        /* Anti-stale data invariant: unique payload pattern keyed by iteration */
+        /* Anti-stale data invariant: unique payload pattern keyed by iteration
+         */
         for (i = 0; i < payload_len; i++) {
             tx_buf[i] = (uint32_t)((iter << 16) ^ (0x12340000U + i));
         }
@@ -243,16 +268,16 @@ int main(int argc, char* argv[]) {
 
         bytes_written = write(fd, tx_buf, payload_bytes);
         if (bytes_written != (ssize_t)payload_bytes) {
-            fprintf(stderr, "\n[-] Iteration %d: write() failed: %s\n",
-                    iter, strerror(errno));
+            fprintf(stderr, "\n[-] Iteration %d: write() failed: %s\n", iter,
+                    strerror(errno));
             errors++;
             break;
         }
 
         bytes_read = read(fd, rx_buf, payload_bytes);
         if (bytes_read != (ssize_t)payload_bytes) {
-            fprintf(stderr, "\n[-] Iteration %d: read() failed: %s\n",
-                    iter, strerror(errno));
+            fprintf(stderr, "\n[-] Iteration %d: read() failed: %s\n", iter,
+                    strerror(errno));
             errors++;
             break;
         }
@@ -267,7 +292,8 @@ int main(int argc, char* argv[]) {
             max_us = elapsed_us;
         total_us += elapsed_us;
 
-        /* Verify every word across all slaves against 40-slave emulator formula */
+        /* Verify every word across all slaves against 40-slave emulator formula
+         */
         for (i = 0; i < payload_len; i++) {
             uint32_t slave_id = i / words_per_slave;
             uint32_t expected = (~tx_buf[i]) + ((slave_id << 10) | 0x100U);
@@ -284,9 +310,11 @@ int main(int argc, char* argv[]) {
             break;
 
         if (iter % 100 == 0 || iter == iterations) {
-            printf("  Progress: [%4d/%4d] (%5.1f%%) | Current: %7.2f us | Avg: %7.2f us\r",
-                   iter, iterations, (iter * 100.0) / iterations,
-                   elapsed_us, total_us / iter);
+            printf(
+                "  Progress: [%4d/%4d] (%5.1f%%) | Current: %7.2f us | Avg: "
+                "%7.2f us\r",
+                iter, iterations, (iter * 100.0) / iterations, elapsed_us,
+                total_us / iter);
             fflush(stdout);
         }
     }
@@ -295,8 +323,8 @@ int main(int argc, char* argv[]) {
     if (ioctl(fd, AXI_DMA_IOC_GET_ECAT_DIAG, &ecat_diag) == 0) {
         printf("  Hardware EtherCAT Cycle Diagnostics:\n");
         printf("    - Total Actual WKC : %u / %u (WKC_ERR=%u, FCS_ERR=%u)\n",
-               ecat_diag.total_actual_wkc, num_slaves * 3,
-               ecat_diag.wkc_err, ecat_diag.crc_err);
+               ecat_diag.total_actual_wkc, num_slaves * 3, ecat_diag.wkc_err,
+               ecat_diag.crc_err);
         printf("    - Wire Cycle Ticks : %u clocks (%.2f us @ 100 MHz)\n\n",
                ecat_diag.last_cycle_ticks, ecat_diag.last_cycle_ticks * 0.01);
     }
@@ -317,27 +345,49 @@ int main(int argc, char* argv[]) {
         double throughput_mbps = total_mb / total_sec;
         double ops_per_sec = (double)iterations / total_sec;
 
-        printf("=================================================================\n");
-        printf("                      BENCHMARK RESULTS                          \n");
-        printf("=================================================================\n");
+        printf(
+            "================================================================="
+            "\n");
+        printf(
+            "                      BENCHMARK RESULTS                          "
+            "\n");
+        printf(
+            "================================================================="
+            "\n");
         printf("  Iterations Completed : %d\n", iterations);
-        printf("  Process Data Image   : %u bytes (%u words across %u slaves)\n",
-               payload_bytes, payload_len, num_slaves);
-        printf("  Total Data Processed : %.2f MB (TxPDO + RxPDO bi-directional)\n",
-               total_mb);
+        printf(
+            "  Process Data Image   : %u bytes (%u words across %u slaves)\n",
+            payload_bytes, payload_len, num_slaves);
+        printf(
+            "  Total Data Processed : %.2f MB (TxPDO + RxPDO bi-directional)\n",
+            total_mb);
         printf("  Total Elapsed Time   : %.3f s (%.1f cycles/sec, %.2f MB/s)\n",
                total_sec, ops_per_sec, throughput_mbps);
-        printf("-----------------------------------------------------------------\n");
-        printf("  Roundtrip Robotics Loop Latency (MM2S + 4-Frame ECAT + S2MM):\n");
-        printf("    - Min Latency      : %8.2f us  (%6.3f ms)\n", min_us, min_us / 1e3);
-        printf("    - Avg Latency      : %8.2f us  (%6.3f ms)\n", avg_us, avg_us / 1e3);
-        printf("    - p50   (Median)   : %8.2f us  (%6.3f ms)\n", p50_us, p50_us / 1e3);
-        printf("    - p95   Latency    : %8.2f us  (%6.3f ms)\n", p95_us, p95_us / 1e3);
-        printf("    - p99   Latency    : %8.2f us  (%6.3f ms)\n", p99_us, p99_us / 1e3);
-        printf("    - p99.9 Latency    : %8.2f us  (%6.3f ms)\n", p99_9_us, p99_9_us / 1e3);
-        printf("    - p99.99 Latency   : %8.2f us  (%6.3f ms)\n", p99_99_us, p99_99_us / 1e3);
-        printf("    - Max Latency      : %8.2f us  (%6.3f ms)\n", max_us, max_us / 1e3);
-        printf("=================================================================\n");
+        printf(
+            "-----------------------------------------------------------------"
+            "\n");
+        printf(
+            "  Roundtrip Robotics Loop Latency (MM2S + 4-Frame ECAT + "
+            "S2MM):\n");
+        printf("    - Min Latency      : %8.2f us  (%6.3f ms)\n", min_us,
+               min_us / 1e3);
+        printf("    - Avg Latency      : %8.2f us  (%6.3f ms)\n", avg_us,
+               avg_us / 1e3);
+        printf("    - p50   (Median)   : %8.2f us  (%6.3f ms)\n", p50_us,
+               p50_us / 1e3);
+        printf("    - p95   Latency    : %8.2f us  (%6.3f ms)\n", p95_us,
+               p95_us / 1e3);
+        printf("    - p99   Latency    : %8.2f us  (%6.3f ms)\n", p99_us,
+               p99_us / 1e3);
+        printf("    - p99.9 Latency    : %8.2f us  (%6.3f ms)\n", p99_9_us,
+               p99_9_us / 1e3);
+        printf("    - p99.99 Latency   : %8.2f us  (%6.3f ms)\n", p99_99_us,
+               p99_99_us / 1e3);
+        printf("    - Max Latency      : %8.2f us  (%6.3f ms)\n", max_us,
+               max_us / 1e3);
+        printf(
+            "================================================================="
+            "\n");
     }
 
     if (use_mmap) {
@@ -351,4 +401,3 @@ int main(int argc, char* argv[]) {
     close(fd);
     return errors ? 1 : 0;
 }
-

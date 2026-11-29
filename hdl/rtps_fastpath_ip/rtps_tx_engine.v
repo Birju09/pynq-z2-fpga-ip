@@ -5,8 +5,8 @@
 //
 // Description:
 //   DMA0 MM2S sample ingress, 8 KB TX Sample BRAM, on-the-fly CRC-32 &
-//   payload checksum, Option C TX Fragmentation Planner (DATA_FRAG / IP-Frag),
-//   and Master Cycle Sequencer FSM (PART B).
+//   payload checksum, TX Fragmentation Planner (DATA_FRAG / IP-Frag),
+//   and Master Cycle Sequencer FSM.
 // =============================================================================
 
 module rtps_tx_engine #(

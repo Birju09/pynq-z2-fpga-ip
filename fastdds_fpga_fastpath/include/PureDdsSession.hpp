@@ -11,9 +11,6 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
-#include <functional>
-#include <mutex>
-
 #include <fastdds/dds/domain/DomainParticipant.hpp>
 #include <fastdds/dds/domain/DomainParticipantListener.hpp>
 #include <fastdds/dds/publisher/DataWriter.hpp>
@@ -23,18 +20,19 @@
 #include <fastdds/dds/subscriber/Subscriber.hpp>
 #include <fastdds/dds/topic/Topic.hpp>
 #include <fastdds/dds/topic/TypeSupport.hpp>
+#include <functional>
+#include <mutex>
 
 #include "BridgeConfig.hpp"
 #include "FastSample.hpp"
 #include "LargeSample5MB.hpp"
 
 class PureDdsSession {
-public:
-    using RxCallback    = std::function<void(const FastSample&)>;
+   public:
+    using RxCallback = std::function<void(const FastSample&)>;
     using RxCallback5MB = std::function<void(const LargeSample5MB&)>;
 
-    PureDdsSession(const fastdds_fpga::BridgeConfig& cfg,
-                   bool enable_rx,
+    PureDdsSession(const fastdds_fpga::BridgeConfig& cfg, bool enable_rx,
                    bool local_echo_peer,
                    const std::atomic<bool>* running_flag = nullptr);
 
@@ -46,8 +44,9 @@ public:
     bool publish_5mb(LargeSample5MB& sample);
     void stop();
 
-private:
-    void configure_udp_transport(eprosima::fastdds::dds::DomainParticipantQos& pqos, bool log_cfg);
+   private:
+    void configure_udp_transport(
+        eprosima::fastdds::dds::DomainParticipantQos& pqos, bool log_cfg);
     bool init_main_participant();
     bool init_rx_participant();
     bool init_echo_peer_participant();
@@ -61,31 +60,39 @@ private:
     void on_main_data_available(eprosima::fastdds::dds::DataReader* reader);
     void on_echo_data_available(eprosima::fastdds::dds::DataReader* reader);
 
-    class PurePartListener : public eprosima::fastdds::dds::DomainParticipantListener {
-    public:
+    class PurePartListener
+        : public eprosima::fastdds::dds::DomainParticipantListener {
+       public:
         explicit PurePartListener(PureDdsSession* parent) : parent_(parent) {}
         void on_data_reader_discovery(
             eprosima::fastdds::dds::DomainParticipant*,
             eprosima::fastdds::rtps::ReaderDiscoveryStatus reason,
             const eprosima::fastdds::dds::SubscriptionBuiltinTopicData& info,
             bool& should_be_ignored) override;
-    private:
+
+       private:
         PureDdsSession* parent_;
     };
 
-    class MainReaderListener : public eprosima::fastdds::dds::DataReaderListener {
-    public:
+    class MainReaderListener
+        : public eprosima::fastdds::dds::DataReaderListener {
+       public:
         explicit MainReaderListener(PureDdsSession* parent) : parent_(parent) {}
-        void on_data_available(eprosima::fastdds::dds::DataReader* reader) override;
-    private:
+        void on_data_available(
+            eprosima::fastdds::dds::DataReader* reader) override;
+
+       private:
         PureDdsSession* parent_;
     };
 
-    class EchoReaderListener : public eprosima::fastdds::dds::DataReaderListener {
-    public:
+    class EchoReaderListener
+        : public eprosima::fastdds::dds::DataReaderListener {
+       public:
         explicit EchoReaderListener(PureDdsSession* parent) : parent_(parent) {}
-        void on_data_available(eprosima::fastdds::dds::DataReader* reader) override;
-    private:
+        void on_data_available(
+            eprosima::fastdds::dds::DataReader* reader) override;
+
+       private:
         PureDdsSession* parent_;
     };
 
@@ -125,4 +132,4 @@ private:
     EchoReaderListener echo_reader_listener_{this};
 };
 
-#endif // _PURE_DDS_SESSION_HPP_
+#endif  // _PURE_DDS_SESSION_HPP_

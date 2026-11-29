@@ -81,7 +81,8 @@ static inline u32 dma_read(struct axi_dma_dev* dev, u32 offset) {
     return ioread32(dev->regs + offset);
 }
 
-/* Calculate 32-bit CRC matching IEEE 802.3 Ethernet standard (reflected poly 0xEDB88320) */
+/* Calculate 32-bit CRC matching IEEE 802.3 Ethernet standard (reflected poly
+ * 0xEDB88320) */
 static inline u32 next_crc32(u32 current_crc, u32 data_in) {
     u32 c = current_crc ^ data_in;
     int i;
@@ -340,9 +341,9 @@ static ssize_t axi_dma_read(struct file* file, char __user* buf, size_t count,
      * If buf is NULL or within mmap'd RX buffer, data already sits
      * in the coherent RX buffer mapped to user space. Skip copy_to_user().
      */
-    if (buf != NULL && !(dev->rx_user_addr &&
-                         (unsigned long)buf >= dev->rx_user_addr &&
-                         (unsigned long)buf < dev->rx_user_addr + XAXIDMA_DEFAULT_BUF_SIZE)) {
+    if (buf != NULL &&
+        !(dev->rx_user_addr && (unsigned long)buf >= dev->rx_user_addr &&
+          (unsigned long)buf < dev->rx_user_addr + XAXIDMA_DEFAULT_BUF_SIZE)) {
         if (copy_to_user(buf, dev->rx_buf, rx_bytes)) {
             mutex_unlock(&dev->rx_lock);
             return -EFAULT;
@@ -377,9 +378,9 @@ static ssize_t axi_dma_write(struct file* file, const char __user* buf,
      * If buf is NULL or within mmap'd TX buffer, user space has written
      * directly into coherent memory. Skip copy_from_user().
      */
-    if (buf != NULL && !(dev->tx_user_addr &&
-                         (unsigned long)buf >= dev->tx_user_addr &&
-                         (unsigned long)buf < dev->tx_user_addr + XAXIDMA_DEFAULT_BUF_SIZE)) {
+    if (buf != NULL &&
+        !(dev->tx_user_addr && (unsigned long)buf >= dev->tx_user_addr &&
+          (unsigned long)buf < dev->tx_user_addr + XAXIDMA_DEFAULT_BUF_SIZE)) {
         if (copy_from_user(dev->tx_buf, buf, transfer_len)) {
             mutex_unlock(&dev->tx_lock);
             return -EFAULT;
@@ -484,8 +485,9 @@ static int axi_dma_mmap(struct file* file, struct vm_area_struct* vma) {
     unsigned long rx_pgoff = AXI_DMA_MMAP_RX_OFFSET >> PAGE_SHIFT;
 
     if (size > XAXIDMA_DEFAULT_BUF_SIZE) {
-        dev_err(&dev->pdev->dev, "mmap: requested size %lu exceeds buffer size %u\n",
-                size, XAXIDMA_DEFAULT_BUF_SIZE);
+        dev_err(&dev->pdev->dev,
+                "mmap: requested size %lu exceeds buffer size %u\n", size,
+                XAXIDMA_DEFAULT_BUF_SIZE);
         return -EINVAL;
     }
 
@@ -495,14 +497,15 @@ static int axi_dma_mmap(struct file* file, struct vm_area_struct* vma) {
                                  dev->tx_buf_phys, XAXIDMA_DEFAULT_BUF_SIZE);
     } else if (vma->vm_pgoff == rx_pgoff) {
         dev->rx_user_addr = vma->vm_start;
-        vma->vm_pgoff = 0; /* Reset pgoff so dma_mmap_coherent maps from start of buffer */
+        vma->vm_pgoff =
+            0; /* Reset pgoff so dma_mmap_coherent maps from start of buffer */
         return dma_mmap_coherent(&dev->pdev->dev, vma, dev->rx_buf,
                                  dev->rx_buf_phys, XAXIDMA_DEFAULT_BUF_SIZE);
     }
 
-    dev_err(&dev->pdev->dev, "mmap: invalid offset 0x%lx (expected TX: 0x%lx, RX: 0x%lx)\n",
-            vma->vm_pgoff << PAGE_SHIFT,
-            (unsigned long)AXI_DMA_MMAP_TX_OFFSET,
+    dev_err(&dev->pdev->dev,
+            "mmap: invalid offset 0x%lx (expected TX: 0x%lx, RX: 0x%lx)\n",
+            vma->vm_pgoff << PAGE_SHIFT, (unsigned long)AXI_DMA_MMAP_TX_OFFSET,
             (unsigned long)AXI_DMA_MMAP_RX_OFFSET);
     return -EINVAL;
 }

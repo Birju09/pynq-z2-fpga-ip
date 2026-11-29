@@ -14,7 +14,7 @@
 
 #pragma pack(push, 4)
 class LargeSample5MB {
-public:
+   public:
     uint32_t m_cycle_id{0};
     uint32_t m_flags{0};
     uint64_t m_tx_timestamp_ns{0};
@@ -35,21 +35,32 @@ public:
     inline uint32_t flags() const { return m_flags; }
     inline uint32_t& flags() { return m_flags; }
 
-    inline void tx_timestamp_ns(uint64_t _tx_timestamp_ns) { m_tx_timestamp_ns = _tx_timestamp_ns; }
+    inline void tx_timestamp_ns(uint64_t _tx_timestamp_ns) {
+        m_tx_timestamp_ns = _tx_timestamp_ns;
+    }
     inline uint64_t tx_timestamp_ns() const { return m_tx_timestamp_ns; }
     inline uint64_t& tx_timestamp_ns() { return m_tx_timestamp_ns; }
 
-    inline void payload(const std::array<uint32_t, 1310716>& _payload) { m_payload = _payload; }
-    inline void payload(std::array<uint32_t, 1310716>&& _payload) { m_payload = std::move(_payload); }
-    inline const std::array<uint32_t, 1310716>& payload() const { return m_payload; }
+    inline void payload(const std::array<uint32_t, 1310716>& _payload) {
+        m_payload = _payload;
+    }
+    inline void payload(std::array<uint32_t, 1310716>&& _payload) {
+        m_payload = std::move(_payload);
+    }
+    inline const std::array<uint32_t, 1310716>& payload() const {
+        return m_payload;
+    }
     inline std::array<uint32_t, 1310716>& payload() { return m_payload; }
 
     inline uint8_t* raw_data() { return reinterpret_cast<uint8_t*>(this); }
-    inline const uint8_t* raw_data() const { return reinterpret_cast<const uint8_t*>(this); }
+    inline const uint8_t* raw_data() const {
+        return reinterpret_cast<const uint8_t*>(this);
+    }
     static constexpr size_t raw_size() { return sizeof(LargeSample5MB); }
 };
 #pragma pack(pop)
 
-static_assert(sizeof(LargeSample5MB) == 5242880, "LargeSample5MB must be exactly 5,242,880 bytes (5 MiB)");
+static_assert(sizeof(LargeSample5MB) == 5242880,
+              "LargeSample5MB must be exactly 5,242,880 bytes (5 MiB)");
 
-#endif // _LARGESAMPLE5MB_HPP_
+#endif  // _LARGESAMPLE5MB_HPP_
