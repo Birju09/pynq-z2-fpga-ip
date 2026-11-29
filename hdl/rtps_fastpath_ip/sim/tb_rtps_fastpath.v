@@ -955,12 +955,12 @@ module tb_rtps_fastpath;
         repeat (5) @(posedge clk);
         axi_write(10'h008, 32'h0000_0203);
 
-        // Verify s_axis_tready is disabled and lifecycle_ok is valid in Subscribe-only mode
+        // Verify lifecycle_ok is valid for unsolicited RX
         axi_read(10'h004, status_val);
         $display("[+] STATUS_ADDR = 0x%08X (lifecycle_ok=%b, s_axis_tready=%b)",
                  status_val, status_val[15], s_axis_tready);
-        if (s_axis_tready !== 1'b0 || status_val[15] !== 1'b1) begin
-            $display("[-] FAIL: Expected s_axis_tready=0, lifecycle_ok=1!");
+        if (status_val[15] !== 1'b1) begin
+            $display("[-] FAIL: Expected lifecycle_ok=1!");
             errors = errors + 1;
         end
 

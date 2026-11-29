@@ -217,7 +217,6 @@ module rtps_csr_edt #(
                             {free_running_sec, free_running_frac_acc[47:16]};
 
     wire emu_enable    = ctrl_reg[4];
-    wire mode_sub_only = ctrl_reg[9];
 
     // -------------------------------------------------------------------------
     // Free-Running RTPS Time_t & 100 ms Watchdog
@@ -616,8 +615,8 @@ module rtps_csr_edt #(
                             local_identity_valid &&
                             payload_contract_ok &&
                             generation_match &&
-                            (mode_sub_only ? any_reader_valid :
-                                              (wr0_valid && wr0_lifecycle_active && wr0_route_valid && writer_context_valid));
+                            (!wr0_valid ? any_reader_valid :
+                                          (wr0_lifecycle_active && wr0_route_valid && writer_context_valid));
 
     always @(posedge clk) lifecycle_ok_q <= lifecycle_ok;
 

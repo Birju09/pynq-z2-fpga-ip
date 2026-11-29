@@ -98,13 +98,18 @@ module rtps_tx_engine #(
 
     `include "rtps_fastpath_defs.vh"
 
+    // Max Ethernet payload (L3+L4+L7) after 14B Ethernet header
     localparam integer ETH_MTU_BYTES         = 1500;
+    // Standard IPv4 header length (no options)
     localparam integer IPV4_HDR_BYTES        = 20;
+    // Max IPv4 payload per fragment (8B-aligned; 1500 - 20B IPv4 - 8B UDP/margin)
     localparam integer IPV4_PAYLOAD_MAX      = 1472;
+    // Payload size of non-final IPv4 fragments (must be a multiple of 8B)
     localparam integer IPV4_NONFINAL_PAYLOAD = 1472;
+    // Max RTPS DATA_FRAG payload in Don't-Fragment mode:
+    // 1500B MTU - (20B IPv4 + 8B UDP + 20B RTPS + 12B INFO_TS + 36B DATA_FRAG) = 1404B (351 words)
     localparam integer TX_DF_FRAG_MAX        = 1404;
 
-    wire mode_sub_only   = ctrl_reg[9];
     wire tx_ip_frag_mode = ctrl_reg[10];
 
     function [15:0] csum_add32;
@@ -165,7 +170,7 @@ module rtps_tx_engine #(
     end
 
     reg [ADDR_WIDTH:0] rx_ptr;
-    assign s_axis_tready = !small_tx_pending && !mode_sub_only && (state != S_CHECK_CRC) && (state != S_DONE_IRQ);
+    assign s_axis_tready = !small_tx_pending && (state != S_CHECK_CRC) && (state != S_DONE_IRQ);
     wire   rx_handshake  = s_axis_tvalid && s_axis_tready;
     wire   axis_wr       = rx_handshake;
 
@@ -512,7 +517,7 @@ module rtps_tx_engine #(
             end
 
             // Background MM2S small-sample ingress (non-blocking during large TX)
-            if (rx_handshake && !mode_sub_only) begin
+            if (rx_handshake) begin
                 if (s_axis_tlast || (rx_ptr == cfg_payload_words - 1)) begin
                     pkt_len          <= {1'b0, rx_ptr[ADDR_WIDTH-1:0]} + 1'b1;
                     rx_ptr           <= 0;
@@ -567,9 +572,9 @@ module rtps_tx_engine #(
                     end
                     cur_is_large_tx <= 1'b0;
 
-                    if (small_tx_pending && !mode_sub_only) begin
+                    if (small_tx_pending) begin
                         state <= S_TX_ARB;
-                    end else if ((trigger_detected || (status_write_pulse && status_write_data[2])) && !mode_sub_only) begin
+                    end else if (trigger_detected || (status_write_pulse && status_write_data[2])) begin
                         pkt_len          <= cfg_payload_words[ADDR_WIDTH:0];
                         rx_ptr           <= 0;
                         small_tx_pending <= 1'b1;
@@ -593,7 +598,7 @@ module rtps_tx_engine #(
                     if (trigger_detected) begin
                         small_tx_pending <= 1'b0;
                         state            <= S_IDLE;
-                    end else if (small_tx_pending && !mode_sub_only) begin
+                    end else if (small_tx_pending) begin
                         small_tx_pending <= 1'b0;
                         cur_is_large_tx  <= 1'b0;
                         cur_wr_slot      <= tx_active_writer;
@@ -714,7 +719,7 @@ module rtps_tx_engine #(
                     cur_tx_seq     <= writer_seq_num[cur_wr_slot];
                     cycle_tick_cnt <= 32'd0;
 
-                    if (!lifecycle_ok_q) begin
+                    if (!lifecycle_ok_q || !wr_valid_vec[cur_wr_slot]) begin
                         err_no_match   <= 1'b1;
                         err_crc        <= 1'b0;
                         ip_done_irq    <= 1'b1;
