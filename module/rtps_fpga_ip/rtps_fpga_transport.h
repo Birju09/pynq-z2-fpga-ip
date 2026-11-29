@@ -321,8 +321,6 @@ static inline int FpgaTransport_init_plugin(NDDS_Transport_Plugin* plugin,
     plugin->edt_cfg.local_mac_hi = 0x0200U;
     plugin->edt_cfg.local_vendor_id = rtps_fpga_default_vendor_id();
     plugin->edt_cfg.num_writers = 1;
-    plugin->edt_cfg.mode_pub_only =
-        1; /* Default to decoupled asynchronous mode */
     plugin->edt_cfg.local_identity_valid = 1;
     plugin->edt_cfg.writer_context_valid = 1;
     plugin->edt_cfg.enable_peer_emu =
@@ -584,7 +582,6 @@ static inline int fpga_fastpath_open(const char* dev_path, int use_mmap,
     fpga->cfg.writer_context_valid = 1;
     fpga->cfg.payload_words = RTPS_FAST_SAMPLE_WORDS;
     fpga->cfg.type_profile = RTPS_TYPE_PROFILE_RTI_DEFAULT;
-    fpga->cfg.mode_pub_only = 1; /* Default to decoupled asynchronous mode */
     fpga->cfg.tx_ip_frag_mode =
         0; /* Default to Option C RTPS DATA_FRAG (0x16) */
     fpga->cfg.frag_size_bytes =

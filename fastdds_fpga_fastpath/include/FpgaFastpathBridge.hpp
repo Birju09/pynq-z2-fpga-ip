@@ -222,7 +222,6 @@ namespace fastdds_fpga {
             std::lock_guard<std::mutex> lock(hw_cfg_mutex_);
 
             fpga_->cfg.enable_peer_emu = config_.enable_peer_emu ? 1 : 0;
-            fpga_->cfg.mode_pub_only = config_.enable_peer_emu ? 0 : 1;
             fpga_->cfg.tx_ip_frag_mode = config_.tx_ip_frag_mode ? 1 : 0;
             fpga_->cfg.frag_size_bytes = effective_frag_size_bytes();
 
@@ -553,7 +552,6 @@ namespace fastdds_fpga {
                 (static_cast<uint32_t>(config_.pl_mac[4]) << 8) |
                 config_.pl_mac[5];
             fpga_->cfg.enable_peer_emu = config_.enable_peer_emu ? 1 : 0;
-            fpga_->cfg.mode_pub_only = 1;
             fpga_->cfg.tx_ip_frag_mode = config_.tx_ip_frag_mode ? 1 : 0;
             fpga_->cfg.frag_size_bytes = effective_frag_size_bytes();
             fpga_->cfg.pacing_timer_ticks = config_.pacing_timer_ticks;
@@ -694,7 +692,6 @@ namespace fastdds_fpga {
                       << wep.reader_entity_id << std::dec << ")\n";
 
             fpga_->cfg.enable_peer_emu = config_.enable_peer_emu ? 1 : 0;
-            fpga_->cfg.mode_pub_only = 1;
             fpga_->cfg.tx_ip_frag_mode = config_.tx_ip_frag_mode ? 1 : 0;
             fpga_->cfg.frag_size_bytes = effective_frag_size_bytes();
             fpga_configure_writer(fpga_, &wep);

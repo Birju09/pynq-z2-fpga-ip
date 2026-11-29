@@ -195,10 +195,6 @@
 #define RTPS_CTRL_EMU_EN (1U << 4)
 #define RTPS_CTRL_COMMIT_EDT (1U << 5)
 #define RTPS_CTRL_WDOG_EN (1U << 6)
-#define RTPS_CTRL_PUB_ONLY \
-    (1U << 8) /* Deprecated/ignored: IP is always async */
-#define RTPS_CTRL_SUB_ONLY \
-    (1U << 9) /* Subscribe-only mode: unsolicited wire RX from S_IDLE */
 #define RTPS_CTRL_TX_IP_FRAG_MODE \
     (1U << 10) /* 0 = DATA_FRAG default, 1 = Legacy IPv4 fragmentation */
 #define RTPS_CTRL_WIRE_SWAP_LOOPBACK                                          \
@@ -443,8 +439,7 @@ struct rtps_endpoint_cfg {
     __u8 writer_context_valid;  /* 1 = writer route context valid */
     __u8 enable_peer_emu;     /* 0 = Physical Wire (LAN8720), 1 = Internal Peer
                                  Emulator */
-    __u8 mode_pub_only;       /* 1 = True Asynchronous Publish-Only mode (fire &
-                                 forget, no wait for feedback) */
+    __u8 reserved_mode;       /* Reserved (ABI padding; IP is always async) */
     __u8 tx_ip_frag_mode;     /* 0 = DATA_FRAG default (sub-MTU emits DATA), 1 =
                                  Legacy IPv4 fragmentation */
     __u8 reserved_pad;        /* 32-bit alignment padding */

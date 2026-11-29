@@ -573,7 +573,6 @@ static int run_fastpath_endpoint_test(int iterations, int verbose,
 
     /* Step 4: Atomic Commit */
     fpga->cfg.enable_peer_emu = enable_peer_emu ? 1 : 0;
-    fpga->cfg.mode_pub_only = async_mode ? 1 : 0;
     rc = fpga_commit_endpoints(fpga, 1);
     if (rc < 0) {
         fprintf(stderr, "[-] fpga_commit_endpoints failed: %s (%d)\n",
@@ -1748,7 +1747,6 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     plugin.edt_cfg.enable_peer_emu = enable_peer_emu ? 1 : 0;
-    plugin.edt_cfg.mode_pub_only = async_mode ? 1 : 0;
 
     /*
      * 2. Simulate SEDP Discovery Handoff via Control-Plane Hooks:
