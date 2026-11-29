@@ -162,7 +162,6 @@ module rtps_tx_engine #(
         if (ddr_rd_data_valid) begin
             tx_frag_ram[ddr_rd_data_idx] <= ddr_rd_data_word;
         end
-        tx_frag_ram_dout <= tx_frag_ram[tx_frag_ram_rd_addr];
     end
 
     reg [ADDR_WIDTH:0] rx_ptr;
@@ -311,7 +310,8 @@ module rtps_tx_engine #(
     wire tx_beat_load = (state == S_TX_FRAG_SEND) && (!eng_tx_tvalid || eng_tx_tready) && (pacing_timer == 16'd0);
     always @(posedge clk) begin
         if (state != S_TX_FRAG_SEND || tx_beat_load) begin
-            tx_sample_dout <= tx_sample_bram[tx_sample_rd_addr];
+            tx_sample_dout   <= tx_sample_bram[tx_sample_rd_addr];
+            tx_frag_ram_dout <= tx_frag_ram[tx_frag_ram_rd_addr];
         end
     end
 
