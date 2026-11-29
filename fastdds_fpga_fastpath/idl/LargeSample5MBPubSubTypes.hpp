@@ -44,7 +44,7 @@ public:
         eprosima::fastdds::rtps::InstanceHandle_t& ihandle,
         bool force_md5 = false) override;
 
-    static constexpr size_t PAYLOAD_SIZE = 262144;
+    static constexpr size_t PAYLOAD_SIZE = 5242880;
     static constexpr size_t CDR_HEADER_SIZE = 4;
     static constexpr size_t TOTAL_SERIALIZED_SIZE = CDR_HEADER_SIZE + PAYLOAD_SIZE; // 262,148 B
 };
