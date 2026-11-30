@@ -1,4 +1,4 @@
-# PYNQ-Z2 FPGA IP Cores & Linux Offload Experiments
+# Experimental PYNQ-Z2 FPGA IP Cores & Linux Kernel Modules for low latency communication
 
 Experimental FPGA IP cores, Linux kernel drivers, and user-space examples targeting the Xilinx Zynq-7000 SoC (**PYNQ-Z2**).
 
@@ -56,6 +56,10 @@ From [`fastdds_fpga_fastpath/Benchmark.md`](fastdds_fpga_fastpath/Benchmark.md) 
 | System CPU Busy (`/proc/stat`) | 0.15% (SoftIRQ: 0.00%) | 69.38% (SoftIRQ: 11.31%) |
 
 > Note: In the recorded 100,000-sample run above, the PL RX path was still under active bring-up (`Inbound RX Samples: 1` user-space delivery despite `stat_rx_samples=300,000` in RTL). See [`fastdds_fpga_fastpath/README.md`](fastdds_fpga_fastpath/README.md) and [`fastdds_fpga_fastpath/Benchmark.md`](fastdds_fpga_fastpath/Benchmark.md) for full details and setup instructions.
+
+### DDS Security Exploration
+- Exploring hardware offload of **OMG DDS Security v1.1** (`DDS:Crypto:AES-GCM-GMAC`) payload protection alongside the RTPS fastpath so authenticated/encrypted cyclic samples can bypass software OpenSSL encryption overhead.
+- See [`hdl/rtps_fastpath_ip/FRAME_CONSTRUCTION_AND_SECURE_DDS.md`](hdl/rtps_fastpath_ip/FRAME_CONSTRUCTION_AND_SECURE_DDS.md) for the wire-format breakdown and proposed PL offload architecture.
 
 ---
 
