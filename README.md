@@ -22,13 +22,11 @@ A baseline PS-PL loopback and compute accelerator built around dual-port Block R
 - Streams 32-bit frames from PS DDR into BRAM while computing an on-the-fly CRC-32.
 - Executes a pipelined ALU pass over the stored frame and streams the result back to PS DDR through an AXI4-Stream skid buffer.
 - Includes a zero-copy `mmap` Linux kernel driver and `test_dma` latency/verification utility.
-- See [`hdl/bram_dma_ip/IP_EXPLANATION.md`](hdl/bram_dma_ip/IP_EXPLANATION.md) and [`module/bram_dma/instructions.md`](module/bram_dma/instructions.md).
 
 ### 2. RTPS Fastpath IP (`rtps_fastpath_ip`)
 A hybrid PS+PL accelerator for cyclic, best-effort OMG DDS / RTPS v2.x topics:
 - **Control Plane (PS)**: Standard DDS software handles SPDP/SEDP discovery, participant liveliness, and endpoint matching, then commits matched peer descriptors into the FPGA Endpoint Descriptor Table (EDT).
 - **Data Plane (PL)**: Hardware synthesizes Ethernet, IPv4, UDP (with 1's-complement checksums), and RTPS headers at clock rate, streaming over the PYNQ-Z2 100 Mbps RMII PHY (`LAN8720`) or an internal peer emulator (`rtps_peer_emulator.v`).
-- See [`hdl/rtps_fastpath_ip/ARCHITECTURE.md`](hdl/rtps_fastpath_ip/ARCHITECTURE.md) and [`hdl/rtps_fastpath_ip/IP_EXPLANATION.md`](hdl/rtps_fastpath_ip/IP_EXPLANATION.md).
 
 ---
 
@@ -55,11 +53,12 @@ From [`fastdds_fpga_fastpath/Benchmark.md`](fastdds_fpga_fastpath/Benchmark.md) 
 | Process CPU Usage (1-core norm.) | 11.63% | 131.31% |
 | System CPU Busy (`/proc/stat`) | 0.15% (SoftIRQ: 0.00%) | 69.38% (SoftIRQ: 11.31%) |
 
-> Note: In the recorded 100,000-sample run above, the PL RX path was still under active bring-up (`Inbound RX Samples: 1` user-space delivery despite `stat_rx_samples=300,000` in RTL). See [`fastdds_fpga_fastpath/README.md`](fastdds_fpga_fastpath/README.md) and [`fastdds_fpga_fastpath/Benchmark.md`](fastdds_fpga_fastpath/Benchmark.md) for full details and setup instructions.
+> *CPU Measurement Methodology:* **Process CPU Usage (1-core norm.)** is `(user_time + sys_time) / wall_time * 100` from `getrusage(RUSAGE_SELF)` summed across all threads of the process (100% = 1 full core, up to 200% on the dual-core Cortex-A9; `131.31%` = `65.66%` system-wide). **System CPU Busy** and **SoftIRQ** are sampled from `/proc/stat` across both cores.
+>
+> *Note:* In the recorded 100,000-sample run above, the PL RX path was still under active bring-up (`Inbound RX Samples: 1` user-space delivery despite `stat_rx_samples=300,000` in RTL). See [`fastdds_fpga_fastpath/README.md`](fastdds_fpga_fastpath/README.md) and [`fastdds_fpga_fastpath/Benchmark.md`](fastdds_fpga_fastpath/Benchmark.md) for full details and setup instructions.
 
 ### DDS Security Exploration
 - Exploring hardware offload of **OMG DDS Security v1.1** (`DDS:Crypto:AES-GCM-GMAC`) payload protection alongside the RTPS fastpath so authenticated/encrypted cyclic samples can bypass software OpenSSL encryption overhead.
-- See [`hdl/rtps_fastpath_ip/FRAME_CONSTRUCTION_AND_SECURE_DDS.md`](hdl/rtps_fastpath_ip/FRAME_CONSTRUCTION_AND_SECURE_DDS.md) for the wire-format breakdown and proposed PL offload architecture.
 
 ---
 
@@ -82,5 +81,5 @@ pynq-z2-fpga-ip/
 
 ## Future Plans
 
-- **Open-Source EtherCAT FPGA Acceleration (WIP)**: Exploring FPGA-accelerated EtherCAT cyclic frame processing to support open-source EtherCAT master stacks.
+- **Open-Source EtherCAT FPGA Acceleration (WIP)**: Exploring FPGA-accelerated EtherCAT cyclic frame processing to based on open-source EtherCAT master stacks.
 - **Low-Latency Robotics Applications (WIP)**: Leveraging these IPs in a distributed robotics setup where an **NXP i.MX 95** (running NPU inference and robotics algorithms) communicates over DDS with a **PYNQ-Z2**, using the PYNQ-Z2 as a low-latency communication bridge between physical hardware (sensors/actuators) and a timing master.
