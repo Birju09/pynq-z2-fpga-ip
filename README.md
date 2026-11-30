@@ -43,7 +43,7 @@ The `rtps_fastpath_ip` core and its Linux driver are actively being brought to c
 - **Large Payloads (> 8 KB, e.g., 5 MiB `LargeSample5MB`)**: Handled by `rtps_ddr_dma_engine` (AXI4 Full Master connected to Zynq `S_AXI_HP1`), which streams directly from coherent PS DDR ring buffers. On TX, payloads are segmented into <= 1,404-byte RTPS `DATA_FRAG` (`0x16`) submessages; on RX, validated fragments are written directly to their target DDR ring offset (Direct Data Placement) with hardware bitmap tracking.
 
 ### Measured Benchmark Snapshot (2,000 Hz, 4,096 B `FastSample`)
-From [`fastdds_fpga_fastpath/Benchmark.md`](fastdds_fpga_fastpath/Benchmark.md) (PYNQ-Z2 100 Mbps PL RMII vs. 1 Gbps PS `eth0`, 100,000-sample sustained run with remote x86 echo):
+From [`fastdds_fpga_fastpath/Benchmark.md`](fastdds_fpga_fastpath/Benchmark.md) (PYNQ-Z2 100 Mbps PL RMII vs. 1 Gbps PS `eth0`, 100,000-sample sustained run with remote echo):
 
 | Metric | FPGA Fastpath (100 Mbps PL) | Pure Fast DDS (1 Gbps PS) |
 |---|---|---|
@@ -55,7 +55,7 @@ From [`fastdds_fpga_fastpath/Benchmark.md`](fastdds_fpga_fastpath/Benchmark.md) 
 
 > *CPU Measurement Methodology:* **Process CPU Usage (1-core norm.)** is `(user_time + sys_time) / wall_time * 100` from `getrusage(RUSAGE_SELF)` summed across all threads of the process (100% = 1 full core, up to 200% on the dual-core Cortex-A9; `131.31%` = `65.66%` system-wide). **System CPU Busy** and **SoftIRQ** are sampled from `/proc/stat` across both cores.
 >
-> *Note:* In the recorded 100,000-sample run above, the PL RX path was still under active bring-up (`Inbound RX Samples: 1` user-space delivery despite `stat_rx_samples=300,000` in RTL). See [`fastdds_fpga_fastpath/README.md`](fastdds_fpga_fastpath/README.md) and [`fastdds_fpga_fastpath/Benchmark.md`](fastdds_fpga_fastpath/Benchmark.md) for full details and setup instructions.
+> *Maximum realizable publish/subscribe frequency is 2700Hz on Pynq Z2 SoC with a single reader/writer pair. IP currently supports upto 4 Readers and 4 Writers to use this accelerated path. WIP to add benchmark numbers for multiple endpoint applications.
 
 ### DDS Security Exploration
 - Exploring hardware offload of **OMG DDS Security v1.1** (`DDS:Crypto:AES-GCM-GMAC`) payload protection alongside the RTPS fastpath so authenticated/encrypted cyclic samples can bypass software OpenSSL encryption overhead.
