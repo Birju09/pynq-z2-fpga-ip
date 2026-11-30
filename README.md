@@ -1,6 +1,6 @@
 # Experimental PYNQ-Z2 FPGA IP Cores & Linux Kernel Modules for low latency communication
 
-Experimental FPGA IP cores, Linux kernel drivers, and user-space examples targeting the Xilinx Zynq-7000 SoC (**PYNQ-Z2**).
+Experimental FPGA IP cores, Linux kernel drivers, and user-space examples targeting the Xilinx Zynq-7000 SoC [**PYNQ-Z2**](https://www.amd.com/en/corporate/university-program/aup-boards/pynq-z2.html).
 
 ## Intent
 
